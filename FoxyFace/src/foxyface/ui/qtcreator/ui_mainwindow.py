@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'MainWindow.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.11.1
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -256,41 +256,47 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_2.addWidget(self.line_4)
 
-        self.vrcft_vertical_layout = QVBoxLayout()
-        self.vrcft_vertical_layout.setObjectName(u"vrcft_vertical_layout")
-        self.vrcft_zone_lbl = QLabel(self.centralwidget)
-        self.vrcft_zone_lbl.setObjectName(u"vrcft_zone_lbl")
-        self.vrcft_zone_lbl.setFont(font)
-        self.vrcft_zone_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.output_vertical_layout = QVBoxLayout()
+        self.output_vertical_layout.setObjectName(u"output_vertical_layout")
+        self.output_zone_lbl = QLabel(self.centralwidget)
+        self.output_zone_lbl.setObjectName(u"output_zone_lbl")
+        self.output_zone_lbl.setFont(font)
+        self.output_zone_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.vrcft_vertical_layout.addWidget(self.vrcft_zone_lbl)
+        self.output_vertical_layout.addWidget(self.output_zone_lbl)
 
-        self.vrcft_pps_lbl = QLabel(self.centralwidget)
-        self.vrcft_pps_lbl.setObjectName(u"vrcft_pps_lbl")
-        self.vrcft_pps_lbl.setFont(font1)
-        self.vrcft_pps_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.output_pps_lbl = QLabel(self.centralwidget)
+        self.output_pps_lbl.setObjectName(u"output_pps_lbl")
+        self.output_pps_lbl.setFont(font1)
+        self.output_pps_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.vrcft_vertical_layout.addWidget(self.vrcft_pps_lbl)
+        self.output_vertical_layout.addWidget(self.output_pps_lbl)
 
-        self.vrcft_status_lbl = QLabel(self.centralwidget)
-        self.vrcft_status_lbl.setObjectName(u"vrcft_status_lbl")
-        self.vrcft_status_lbl.setFont(font1)
-        self.vrcft_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.output_status_lbl = QLabel(self.centralwidget)
+        self.output_status_lbl.setObjectName(u"output_status_lbl")
+        self.output_status_lbl.setFont(font1)
+        self.output_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.vrcft_vertical_layout.addWidget(self.vrcft_status_lbl)
+        self.output_vertical_layout.addWidget(self.output_status_lbl)
 
-        self.vrcft_spacer = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+        self.output_spacer = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
-        self.vrcft_vertical_layout.addItem(self.vrcft_spacer)
+        self.output_vertical_layout.addItem(self.output_spacer)
 
-        self.open_vrcft_settings_btn = QPushButton(self.centralwidget)
-        self.open_vrcft_settings_btn.setObjectName(u"open_vrcft_settings_btn")
-        self.open_vrcft_settings_btn.setFont(font1)
+        self.open_auto_run_settings_btn = QPushButton(self.centralwidget)
+        self.open_auto_run_settings_btn.setObjectName(u"open_auto_run_settings_btn")
+        self.open_auto_run_settings_btn.setFont(font1)
 
-        self.vrcft_vertical_layout.addWidget(self.open_vrcft_settings_btn)
+        self.output_vertical_layout.addWidget(self.open_auto_run_settings_btn)
+
+        self.open_output_settings_btn = QPushButton(self.centralwidget)
+        self.open_output_settings_btn.setObjectName(u"open_output_settings_btn")
+        self.open_output_settings_btn.setFont(font1)
+
+        self.output_vertical_layout.addWidget(self.open_output_settings_btn)
 
 
-        self.horizontalLayout_2.addLayout(self.vrcft_vertical_layout)
+        self.horizontalLayout_2.addLayout(self.output_vertical_layout)
 
         MainWindow.setCentralWidget(self.centralwidget)
 
@@ -323,9 +329,10 @@ class Ui_MainWindow(object):
         self.processing_zone_lbl.setText(QCoreApplication.translate("MainWindow", u"Processing", None))
         self.open_processing_calibration_btn.setText(QCoreApplication.translate("MainWindow", u"Auto Calibration", None))
         self.open_processing_settings_btn.setText(QCoreApplication.translate("MainWindow", u"Settings", None))
-        self.vrcft_zone_lbl.setText(QCoreApplication.translate("MainWindow", u"VRCFT", None))
-        self.vrcft_pps_lbl.setText(QCoreApplication.translate("MainWindow", u"PPS: 0.0", None))
-        self.vrcft_status_lbl.setText(QCoreApplication.translate("MainWindow", u"Status: IP Error", None))
-        self.open_vrcft_settings_btn.setText(QCoreApplication.translate("MainWindow", u"Settings", None))
+        self.output_zone_lbl.setText(QCoreApplication.translate("MainWindow", u"Output", None))
+        self.output_pps_lbl.setText(QCoreApplication.translate("MainWindow", u"PPS: 0.0", None))
+        self.output_status_lbl.setText(QCoreApplication.translate("MainWindow", u"Status: Searching", None))
+        self.open_auto_run_settings_btn.setText(QCoreApplication.translate("MainWindow", u"Auto Run", None))
+        self.open_output_settings_btn.setText(QCoreApplication.translate("MainWindow", u"Settings", None))
     # retranslateUi
 

@@ -13,19 +13,20 @@ from foxyface.pipline.CameraPipeline import CameraPipeline
 from foxyface.pipline.MediaPipePipeline import MediaPipePipeline
 from foxyface.pipline.MediaPipeTonguePipeline import MediaPipeTonguePipeline
 from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
-from foxyface.pipline.UdpPipeline import UdpPipeline
+from foxyface.pipline.RouterPipeline import RouterPipeline
 from foxyface.pipline.calibration.AutoCalibrationEndpoint import AutoCalibrationEndpoint
 from foxyface.ui import UiImageUtil
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.qtcreator.ui_mainwindow import Ui_MainWindow
 from foxyface.ui.windows.AutoCalibrationWindow import AutoCalibrationWindow
+from foxyface.ui.windows.AutoRunSettingsWindow import AutoRunSettingsWindow
 from foxyface.ui.windows.BabbleSettingsWindow import BabbleSettingsWindow
 from foxyface.ui.windows.CalibrationWindow import CalibrationWindow
 from foxyface.ui.windows.CameraSettingsWindow import CameraSettingsWindow
 from foxyface.ui.windows.HasUpdateWindow import HasUpdateWindow
 from foxyface.ui.windows.MediaPipeSettingsWindow import MediaPipeSettingsWindow
 from foxyface.ui.windows.MediaPipeTongueSettingsWindow import MediaPipeTongueSettingsWindow
-from foxyface.ui.windows.VrcftSettingsWindow import VrcftSettingsWindow
+from foxyface.ui.windows.RouterWindow import RouterWindow
 
 _logger = logging.getLogger(__name__)
 
@@ -38,13 +39,14 @@ class MainWindow(FoxyWindow):
     mediapipe_tongue_latency_signal = Signal(str)
     babble_fps_signal = Signal(str)
     babble_latency_signal = Signal(str)
-    udp_pps_signal = Signal(str)
-    udp_status_signal = Signal(str)
+    output_pps_signal = Signal(str)
+    output_status_signal = Signal(str)
     has_update_signal = Signal(object)
 
     def __init__(self, config_manager: ConfigManager, camera_pipeline: CameraPipeline,
                  mediapipe_pipeline: MediaPipePipeline, mediapipe_tongue_pipeline: MediaPipeTonguePipeline,
-                 babble_pipeline: BabblePipeline, processing_pipeline: ProcessingPipeline, udp_pipeline: UdpPipeline,
+                 babble_pipeline: BabblePipeline, processing_pipeline: ProcessingPipeline,
+                 router_pipeline: RouterPipeline,
                  auto_calibration_endpoint: AutoCalibrationEndpoint, steam_auto_run: SteamAutoRun):
         super().__init__()
 
@@ -54,7 +56,7 @@ class MainWindow(FoxyWindow):
         self.__media_pipe_tongue_pipeline = mediapipe_tongue_pipeline
         self.__babble_pipeline = babble_pipeline
         self.__processing_pipeline = processing_pipeline
-        self.__udp_pipeline = udp_pipeline
+        self.__router_pipeline = router_pipeline
         self.__auto_calibration_endpoint = auto_calibration_endpoint
         self.__steam_auto_run = steam_auto_run
 
@@ -74,7 +76,8 @@ class MainWindow(FoxyWindow):
         self.__media_pipe_settings_window: MediaPipeSettingsWindow | None = None
         self.__media_pipe_tongue_settings_window: MediaPipeTongueSettingsWindow | None = None
         self.__babble_settings_window: BabbleSettingsWindow | None = None
-        self.__vrcft_settings_window: VrcftSettingsWindow | None = None
+        self.__auto_run_settings_window: AutoRunSettingsWindow | None = None
+        self.__router_window: RouterWindow | None = None
         self.__auto_calibration_window: AutoCalibrationWindow | None = None
         self.__calibration_window: CalibrationWindow | None = None
         self.__has_update_window: HasUpdateWindow | None = None
@@ -103,9 +106,8 @@ class MainWindow(FoxyWindow):
             self.mediapipe_tongue_latency_signal.emit(
                 f"Latency: {self.__processing_pipeline.media_pipe_tongue_latency * 1000.0:.0f} ms")
 
-            self.udp_pps_signal.emit(f"PPS: {self.__udp_pipeline.get_pps():.1f}")
-            self.udp_status_signal.emit(
-                "Status: {}".format("IP Error" if self.__udp_pipeline.has_error() else "Sending"))
+            self.output_pps_signal.emit(f"PPS: {self.__router_pipeline.get_pps():.1f}")
+            self.output_status_signal.emit(f"Status: {self.__router_pipeline.get_summary()}")
 
             model = self.__babble_pipeline.get_model_loader().model
             if model is None or model.is_default_model:
@@ -125,8 +127,8 @@ class MainWindow(FoxyWindow):
         self.mediapipe_tongue_latency_signal.connect(self.__ui.mediapipe_tongue_latency_lbl.setText)
         self.babble_fps_signal.connect(self.__ui.babble_fps_lbl.setText)
         self.babble_latency_signal.connect(self.__ui.babble_latency_lbl.setText)
-        self.udp_pps_signal.connect(self.__ui.vrcft_pps_lbl.setText)
-        self.udp_status_signal.connect(self.__ui.vrcft_status_lbl.setText)
+        self.output_pps_signal.connect(self.__ui.output_pps_lbl.setText)
+        self.output_status_signal.connect(self.__ui.output_status_lbl.setText)
         self.has_update_signal.connect(self.__has_update)
 
     def __register_events(self):
@@ -145,7 +147,8 @@ class MainWindow(FoxyWindow):
         self.__ui.open_processing_calibration_btn.clicked.connect(self.__open_processing_calibration)
         self.__ui.open_processing_settings_btn.clicked.connect(self.__open_processing_settings)
 
-        self.__ui.open_vrcft_settings_btn.clicked.connect(self.__open_vrcft_settings)
+        self.__ui.open_auto_run_settings_btn.clicked.connect(self.__open_auto_run_settings)
+        self.__ui.open_output_settings_btn.clicked.connect(self.__open_output_settings)
 
     def __open_camera_preview(self):
         try:
@@ -240,17 +243,29 @@ class MainWindow(FoxyWindow):
         except Exception:
             _logger.warning("Failed to open processing settings", exc_info=True, stack_info=True)
 
-    def __open_vrcft_settings(self):
+    def __open_auto_run_settings(self):
         try:
-            if self.__vrcft_settings_window is None or self.__vrcft_settings_window.is_closed.is_set():
-                self.__vrcft_settings_window = VrcftSettingsWindow(
+            if self.__auto_run_settings_window is None or self.__auto_run_settings_window.is_closed.is_set():
+                self.__auto_run_settings_window = AutoRunSettingsWindow(
                     self.__config_manager,
                     self.__steam_auto_run
                 )
             else:
-                self.__vrcft_settings_window.close_event.emit()
+                self.__auto_run_settings_window.close_event.emit()
         except Exception:
-            _logger.warning("Failed to open vrcft settings", exc_info=True, stack_info=True)
+            _logger.warning("Failed to open auto run settings", exc_info=True, stack_info=True)
+
+    def __open_output_settings(self):
+        try:
+            if self.__router_window is None or self.__router_window.is_closed.is_set():
+                self.__router_window = RouterWindow(
+                    self.__config_manager,
+                    self.__router_pipeline
+                )
+            else:
+                self.__router_window.close_event.emit()
+        except Exception:
+            _logger.warning("Failed to open output settings", exc_info=True, stack_info=True)
 
     def __has_update(self, founded_version: Version):
         try:

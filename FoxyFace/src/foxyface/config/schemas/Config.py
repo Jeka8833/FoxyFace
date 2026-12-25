@@ -9,6 +9,7 @@ from foxyface.config.schemas.core.CameraConfig import CameraConfig
 from foxyface.config.schemas.core.MediaPipeConfig import MediaPipeConfig
 from foxyface.config.schemas.core.MediaPipeTongueConfig import MediaPipeTongueConfig
 from foxyface.config.schemas.core.ProcessingConfig import ProcessingConfig
+from foxyface.config.schemas.core.RouterConfig import RouterConfig
 from foxyface.config.schemas.core.SocketConfig import SocketConfig
 from foxyface.config.schemas.gui.GuiConfig import GuiConfig
 
@@ -26,3 +27,4 @@ class Config(JSONWizard):
     babble: BabbleConfig = field(default_factory=BabbleConfig)
     processing: ProcessingConfig = field(default_factory=ProcessingConfig)
     socket: SocketConfig = field(default_factory=SocketConfig)
+    router: RouterConfig = field(default_factory=RouterConfig)

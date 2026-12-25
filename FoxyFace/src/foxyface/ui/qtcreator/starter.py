@@ -11,7 +11,7 @@ from ui_mainwindow import Ui_MainWindow
 from ui_camerasettings import Ui_CameraSettings
 from ui_mediapipesettings import Ui_MediaPipeSettings
 from ui_AutoCalibrationWindow import Ui_AutoCalibrationWindow
-from ui_VrcftSettings import Ui_VrcftSettings
+from ui_AutoRunSettings import Ui_AutoRunSettings
 
 class MainWindow(QMainWindow):
     def __init__(self, parent=None):
@@ -20,7 +20,7 @@ class MainWindow(QMainWindow):
         #self.ui = Ui_CameraSettings()
         #self.ui = Ui_MediaPipeSettings()
         #self.ui = Ui_AutoCalibrationWindow()
-        self.ui = Ui_VrcftSettings()
+        self.ui = Ui_AutoRunSettings()
         self.ui.setupUi(self)
 
 

@@ -436,16 +436,16 @@
      </widget>
     </item>
     <item>
-     <layout class="QVBoxLayout" name="vrcft_vertical_layout">
+     <layout class="QVBoxLayout" name="output_vertical_layout">
       <item>
-       <widget class="QLabel" name="vrcft_zone_lbl">
+       <widget class="QLabel" name="output_zone_lbl">
         <property name="font">
          <font>
           <pointsize>20</pointsize>
          </font>
         </property>
         <property name="text">
-         <string>VRCFT</string>
+         <string>Output</string>
         </property>
         <property name="alignment">
          <set>Qt::AlignmentFlag::AlignCenter</set>
@@ -453,7 +453,7 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="vrcft_pps_lbl">
+       <widget class="QLabel" name="output_pps_lbl">
         <property name="font">
          <font>
           <pointsize>11</pointsize>
@@ -468,14 +468,14 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="vrcft_status_lbl">
+       <widget class="QLabel" name="output_status_lbl">
         <property name="font">
          <font>
           <pointsize>11</pointsize>
          </font>
         </property>
         <property name="text">
-         <string>Status: IP Error</string>
+         <string>Status: Searching</string>
         </property>
         <property name="alignment">
          <set>Qt::AlignmentFlag::AlignCenter</set>
@@ -483,7 +483,7 @@
        </widget>
       </item>
       <item>
-       <spacer name="vrcft_spacer">
+       <spacer name="output_spacer">
         <property name="orientation">
          <enum>Qt::Orientation::Vertical</enum>
         </property>
@@ -496,7 +496,19 @@
        </spacer>
       </item>
       <item>
-       <widget class="QPushButton" name="open_vrcft_settings_btn">
+       <widget class="QPushButton" name="open_auto_run_settings_btn">
+        <property name="font">
+         <font>
+          <pointsize>11</pointsize>
+         </font>
+        </property>
+        <property name="text">
+         <string>Auto Run</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="open_output_settings_btn">
         <property name="font">
          <font>
           <pointsize>11</pointsize>

@@ -40,8 +40,9 @@ def initialize_and_run(app, splash, close_handler):
     from foxyface.pipline.CameraPipeline import CameraPipeline
     from foxyface.pipline.MediaPipeTonguePipeline import MediaPipeTonguePipeline
     from foxyface.pipline.MediaPipePipeline import MediaPipePipeline
-    from foxyface.pipline.UdpPipeline import UdpPipeline
+    from foxyface.pipline.RouterPipeline import RouterPipeline
     from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
+    from foxyface.config.AvatarConfigManager import AvatarConfigManager
     from foxyface.config.ConfigManager import ConfigManager
     import sys
 
@@ -68,7 +69,11 @@ def initialize_and_run(app, splash, close_handler):
                 self.__media_pipe_tongue_pipeline,
                 self.__babble_pipeline
             )
-            self.__udp_pipeline = UdpPipeline(self.__config_manager, self.__processing_pipeline)
+            self.__router_pipeline = RouterPipeline(
+                self.__config_manager,
+                AvatarConfigManager(Path("configs") / "vrchat"),
+                self.__processing_pipeline
+            )
             self.__auto_calibration_endpoint = AutoCalibrationEndpoint(
                 self.__config_manager,
                 self.__media_pipe_pipeline,
@@ -82,7 +87,7 @@ def initialize_and_run(app, splash, close_handler):
                 self.__media_pipe_tongue_pipeline,
                 self.__babble_pipeline,
                 self.__processing_pipeline,
-                self.__udp_pipeline,
+                self.__router_pipeline,
                 self.__auto_calibration_endpoint,
                 self.__steam_auto_run
             )
@@ -104,7 +109,7 @@ def initialize_and_run(app, splash, close_handler):
             self.__media_pipe_tongue_pipeline.close()
             self.__camera_pipeline.close()
             self.__processing_pipeline.close()
-            self.__udp_pipeline.close()
+            self.__router_pipeline.close()
             self.__auto_calibration_endpoint.close()
             self.__update_checker.close()
             self.__steam_auto_run.close()
