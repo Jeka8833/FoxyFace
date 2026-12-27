@@ -96,6 +96,17 @@ ROTATIONS: tuple[P, ...] = (*_GAZES, P.HEAD_ROTATION)
 ALL_PARAMETERS: frozenset[P] = frozenset((*NUMBERS, *ROTATIONS))
 
 
+# The first axis is the first one in the calibration window
+_ROTATION_AXES: dict[P, tuple[G, ...]] = {**_GAZES, P.HEAD_ROTATION: (G.HeadPitch, G.HeadRoll, G.HeadYaw)}
+
+_RESPONSE_SOURCES: dict[P, tuple[G, ...]] = {
+    **{target: (source,) for source, targets in _SHAPES.items() for target in targets},
+    **{target: (source,) for source, target in _SLANTS.items()},
+    **{target: (source, G.CheekPuff) for source, target in _PUFFS.items()},
+    **{target: axes[:1] for target, axes in _ROTATION_AXES.items()},
+}
+
+
 @dataclass(frozen=True, slots=True)
 class RouterFrame:
     numbers: list[float]
@@ -131,6 +142,24 @@ def get_parameters(shapes: set[G]) -> set[P]:
     if shapes.issuperset(_HEAD):
         result.add(P.HEAD_ROTATION)
     return result
+
+
+def is_rotation(shape: G) -> bool:
+    """An axis of the head or of an eye."""
+    return any(shape in axes for axes in _ROTATION_AXES.values())
+
+
+def get_response_owner(shape: G) -> G:
+    """A rotation is filtered as a whole, so all its axes have one setting. It belongs to the first axis."""
+    for axes in _ROTATION_AXES.values():
+        if shape in axes:
+            return axes[0]
+    return shape
+
+
+def get_response_sources(parameter: P) -> tuple[G, ...]:
+    """Blend shapes whose filter and curve act on the parameter, the first one that has a setting wins."""
+    return _RESPONSE_SOURCES[parameter]
 
 
 def _gaze(x: float | None, y: float | None) -> list[float] | None:

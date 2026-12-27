@@ -9,13 +9,18 @@ from foxyface.config.schemas.Config import Config
 from foxyface.config.schemas.core.enums.GeneralBlendShapeEnumConfig import GeneralBlendShapeEnumConfig
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.postprocessing.calibration.BlendShapeOption import BlendShapeOption
+from foxyface.stream.postprocessing.calibration.ResponseOption import ResponseOption
 from foxyface.stream.postprocessing.mixer.MixerFilterStream import MixerFilterStream
 from foxyface.stream.postprocessing.mixer.MixerRoute import MixerRoute
 from foxyface.stream.postprocessing.mixer.MixerSelectionList import MixerSelectionList
+from foxyface.stream.router import RouterFrameEncoder
 from foxyface.ui.qtcreator.ui_CalibrationSettingsItem import Ui_CalibrationSettingsItem
+from foxyface.ui.widgets.ResponseWidget import ResponseWidget, get_option
 
 
 class CalibrationWidget(QWidget):
+    response_copied: Signal = Signal()
+
     __recreate_source_list: Signal = Signal(object, int, object)
     __set_negative_sp: Signal = Signal(float)
     __set_neutral_sp: Signal = Signal(float)
@@ -32,6 +37,7 @@ class CalibrationWidget(QWidget):
         self.__mixer = mixer
 
         self.__mixer_selection_last_value: MixerSelectionList | None = None
+        self.__response_widget: ResponseWidget | None = None  # Created when the user opens it
 
         self.__ui = Ui_CalibrationSettingsItem()
         self.__ui.setupUi(self)
@@ -51,13 +57,22 @@ class CalibrationWidget(QWidget):
         self.__ui.negative_sp.valueChanged.connect(self.__changed_negative)
         self.__ui.neutral_sp.valueChanged.connect(self.__changed_neutral)
         self.__ui.positive_sp.valueChanged.connect(self.__changed_positive)
+        self.__ui.response_btn.toggled.connect(self.__toggle_response)
 
-        self.update_value(True, None, None)
+        self.update_value(True, None, None, None)
 
-    def update_value(self, update_labes: bool, input_value: float | None, output_value: float | None):
+    def update_value(self, update_labes: bool, input_value: float | None, calibrated_value: float | None,
+                     output_value: float | None):
         """
         Call from window event thread
+
+        Args:
+            calibrated_value: Before the filter and the curve
+            output_value: After them
         """
+
+        if self.__response_widget is not None and self.__response_widget.isVisible():
+            self.__response_widget.add_value(calibrated_value, output_value)
 
         neg_pb_val = 0
         pos_pb_val = 0
@@ -102,6 +117,12 @@ class CalibrationWidget(QWidget):
             self.__mixer_selection_last_value = select_info
 
             self.__update_source_options(select_info)
+
+    def reload_response(self):
+        """The filter or the curve was changed outside of this widget."""
+        if self.__response_widget is not None:
+            self.__response_widget.reload()
+        self.__update_response_button()
 
     def closeEvent(self, event, /):
         super().closeEvent(event)
@@ -202,6 +223,29 @@ class CalibrationWidget(QWidget):
 
         self.__set_positive_sp.emit(option.max_pose_positive)
 
+    def __toggle_response(self, is_open: bool):
+        if is_open and self.__response_widget is None:
+            self.__response_widget = ResponseWidget(self.__blendshape, self.__config_manager)
+            self.__response_widget.changed.connect(self.__update_response_button)
+            self.__response_widget.others_changed.connect(self.response_copied)
+            layout = self.__ui.verticalLayout
+            layout.insertWidget(layout.indexOf(self.__ui.line), self.__response_widget)
+        if self.__response_widget is not None:
+            self.__response_widget.setVisible(is_open)
+
+    def __update_response_button(self):
+        owner = RouterFrameEncoder.get_response_owner(self.__blendshape)
+        is_rotation = RouterFrameEncoder.is_rotation(self.__blendshape)
+        is_changed = get_option(self.__config_manager, owner) != ResponseOption()
+
+        button = self.__ui.response_btn
+        if owner is self.__blendshape:
+            button.setText(("Filter" if is_rotation else "Filter and Curve") + (" (Changed)" if is_changed else ""))
+        else:
+            button.setText(f"Filter: See {owner.name}")
+            button.setToolTip("All axes of a rotation have one filter")
+            button.setEnabled(False)
+
     def __set_default_values(self):
         self.__ui.negative_sp.wheelEvent = self.__wheel_event
         self.__ui.neutral_sp.wheelEvent = self.__wheel_event
@@ -210,6 +254,7 @@ class CalibrationWidget(QWidget):
 
         self.__ui.name_and_value_lb.setText(self.__blendshape.name)
 
+        self.__update_response_button()
         self.__update_disabled_state()
 
     def __update_disabled_state(self):
@@ -222,6 +267,9 @@ class CalibrationWidget(QWidget):
             is_enabled and allow_manual_calibration and self.__blendshape.value.has_center)
         self.__ui.neutral_sp_frame.setVisible(is_enabled and allow_manual_calibration)
         self.__ui.positive_sp_frame.setVisible(is_enabled and allow_manual_calibration)
+        if not is_enabled:
+            self.__ui.response_btn.setChecked(False)
+        self.__ui.response_btn.setVisible(is_enabled)
         self.__ui.output_lb.setVisible(is_enabled)
         self.__ui.negative_part_pb.setVisible(is_enabled and self.__blendshape.value.has_center)
         self.__ui.positive_part_pb.setVisible(is_enabled)

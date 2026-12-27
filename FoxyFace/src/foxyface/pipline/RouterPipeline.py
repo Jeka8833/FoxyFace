@@ -12,10 +12,11 @@ from foxyface.config.AvatarConfigManager import AvatarConfigManager
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.AvatarConfig import AvatarConfig
 from foxyface.config.schemas.core.DisabledOutputConfig import DisabledOutputConfig
-from foxyface.config.schemas.core.RouterConfig import RouterConfig, SmoothingLevel
+from foxyface.config.schemas.core.RouterConfig import RouterConfig
 from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.router import LocalPorts, RouterFrameEncoder
+from foxyface.stream.router.RouterChain import RouterChain
 
 _logger = logging.getLogger(__name__)
 
@@ -49,11 +50,7 @@ _POSITION_OUTPUTS: dict[GeneralBlendShapeEnum, dict[br.Protocol, br.Output]] = {
                                   br.Protocol.MEOWFACE: br.Output.MEOWFACE_V_NYAN_POS_Z},
 }
 
-_SMOOTHING: dict[SmoothingLevel, tuple[list[br.Step], list[br.Step]]] = {  # For numbers and for rotations
-    SmoothingLevel.OFF: ([], []),
-    SmoothingLevel.LIGHT: ([br.Step.noise_filter(0.02)], [br.Step.rotation_one_euro(2.0, 0.5, 1.0)]),
-    SmoothingLevel.STRONG: ([br.Step.noise_filter(0.05)], [br.Step.rotation_one_euro(0.7, 0.5, 1.0)]),
-}
+_DEFAULT_CONFIG: br.ConnectionConfig = br.ConnectionConfig.defaults()
 
 
 class RouterTarget(Enum):
@@ -62,6 +59,25 @@ class RouterTarget(Enum):
     IFACIALMOCAP = auto()
     LIVELINK = auto()
     BABBLE = auto()
+
+
+_TARGET_PROTOCOLS: dict[RouterTarget, tuple[br.Protocol, ...]] = {
+    RouterTarget.VRCHAT: (br.Protocol.VRCHAT,),
+    RouterTarget.VRCFT: _VRCFT_PROTOCOLS,
+    RouterTarget.IFACIALMOCAP: (br.Protocol.IFACIALMOCAP,),
+    RouterTarget.LIVELINK: (br.Protocol.LIVELINK,),
+    RouterTarget.BABBLE: (br.Protocol.BABBLE,),
+}
+# Names of the protocols for the user. The programs are in the text of the state
+TARGET_NAMES: dict[RouterTarget, str] = {
+    RouterTarget.VRCHAT: "VRChat OSC",
+    RouterTarget.VRCFT: "FoxyFace, MeowFace",
+    RouterTarget.IFACIALMOCAP: "iFacialMocap",
+    RouterTarget.LIVELINK: "LiveLink",
+    RouterTarget.BABBLE: "Babble",
+}
+# All of them are inside VRCFaceTracking, and it sends the face to VRChat too
+VRCFT_TARGETS: tuple[RouterTarget, ...] = (RouterTarget.VRCFT, RouterTarget.BABBLE)
 
 
 class RouterTargetState(Enum):
@@ -86,9 +102,19 @@ class DeviceRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class SolverSettings:
+    """How the library calculates the outputs of a connection."""
+    mode: br.SolverMode
+    # They limit the speed of the outputs, only for the mode SMOOTH
+    gain: float = _DEFAULT_CONFIG.gain
+    drift: float = _DEFAULT_CONFIG.drift
+
+
+@dataclass(frozen=True, slots=True)
 class _Session:
     """A router with its sources."""
     router: br.Router
+    chain: RouterChain
     numbers: int
     rotations: dict[br.Parameter, int]
 
@@ -100,6 +126,25 @@ class _KnownAddress:
     connection_id: int
     ip: str
     port: int
+
+
+def get_program_name(connection: br.ConnectionInfo) -> str:
+    """The name in ConnectionInfo is empty if the connection was opened by its address."""
+    match connection.protocol:
+        case br.Protocol.VRCHAT:
+            return "ChilloutVR" if connection.name.startswith("ChilloutVR") else "VRChat"
+        case br.Protocol.LIVELINK:
+            return "Unreal Engine"
+        case br.Protocol.IFACIALMOCAP:
+            return "iFacialMocap"
+        case br.Protocol.FOXYFACE:
+            return "FoxyFace module"
+        case br.Protocol.MEOWFACE:
+            return "MeowFace module"
+        case br.Protocol.BABBLE:
+            return "Project Babble module"
+        case _:
+            return connection.protocol.name
 
 
 class RouterPipeline:
@@ -122,7 +167,6 @@ class RouterPipeline:
         self.__discoveries: dict[br.Protocol, tuple] = {}
         self.__known: dict[RouterTarget, _KnownAddress] = {}
         self.__applied_configs: dict[int, br.ConnectionConfig] = {}
-        self.__applied_smoothing: SmoothingLevel = SmoothingLevel.OFF
         self.__retry_times: dict[object, float] = {}
         self.__errors: dict[object, str] = {}
         self.__vrchat_paused = False
@@ -190,8 +234,12 @@ class RouterPipeline:
         self.__config_manager.write()
         self.__wake_event.set()
 
-    def get_connections(self) -> list[br.ConnectionInfo]:
-        return self.__session.router.connections()
+    def has_face(self) -> bool:
+        """False: the trackers do not see a face, or they do not work."""
+        return time.perf_counter_ns() - self.__last_frame_time < 2_000_000_000
+
+    def get_connections(self, *targets: RouterTarget) -> list[br.ConnectionInfo]:
+        return self.__get_connections(*(protocol for target in targets for protocol in _TARGET_PROTOCOLS[target]))
 
     def get_outputs(self, connection: br.ConnectionInfo) -> list[br.Output]:
         """All outputs that the receiver can take, also the disabled ones."""
@@ -213,13 +261,17 @@ class RouterPipeline:
         items = [item for item in self.get_disabled(connection) if item.output != output.name]
         if part is not None:
             items.append(DisabledOutputConfig(output.name, part.name, mode.name))
-        self.__save_settings(connection, self.get_solver_mode(connection), items)
+        self.__save_settings(connection, self.get_solver(connection), items)
 
-    def get_solver_mode(self, connection: br.ConnectionInfo) -> br.SolverMode:
-        return self.__get_solver_mode(connection.protocol, connection.avatar_id)
+    def get_solver(self, connection: br.ConnectionInfo) -> SolverSettings:
+        return self.__get_solver(connection.protocol, connection.avatar_id)
 
-    def set_solver_mode(self, connection: br.ConnectionInfo, mode: br.SolverMode):
-        self.__save_settings(connection, mode, self.get_disabled(connection))
+    def set_solver(self, connection: br.ConnectionInfo, solver: SolverSettings):
+        self.__save_settings(connection, solver, self.get_disabled(connection))
+
+    def reset_settings(self, connection: br.ConnectionInfo):
+        """Everything that is saved for the avatar or for the program."""
+        self.__save_settings(connection, self.__get_default_solver(connection.protocol), [])
 
     def start_test(self, connection_id: int, output: br.Output):
         self.__session.router.start_test(connection_id, output)
@@ -310,7 +362,7 @@ class RouterPipeline:
         router = br.Router()
         router.set_connection_filter(br.callback(self.__filter_connection))
         router.set_avatar_configurator(br.callback(self.__configure_avatar))
-        return _Session(router, router.add_source(list(RouterFrameEncoder.NUMBERS)),
+        return _Session(router, RouterChain(router), router.add_source(list(RouterFrameEncoder.NUMBERS)),
                         {parameter: router.add_source([parameter]) for parameter in RouterFrameEncoder.ROTATIONS})
 
     def __restart(self):
@@ -320,7 +372,6 @@ class RouterPipeline:
         self.__discoveries.clear()
         self.__known.clear()
         self.__applied_configs.clear()
-        self.__applied_smoothing = SmoothingLevel.OFF
         self.__retry_times.clear()
         self.__errors.clear()
         self.__pps_packets.clear()
@@ -348,11 +399,12 @@ class RouterPipeline:
         ports = LocalPorts.get_listening_udp_ports()
 
         self.__update_absent_parameters()
-        self.__update_smoothing(config.smoothing)
+        self.__session.chain.update(self.__config_manager.config)
 
         statuses = {
             RouterTarget.BABBLE: self.__update_known(
-                RouterTarget.BABBLE, config.babble, config.babble_address, (), ports, "a module of Project Babble",
+                RouterTarget.BABBLE, config.babble, config.babble_address, (), ports,
+                "VRCFaceTracking with the Project Babble module",
                 lambda router, address: router.connect_babble(address, br.BabbleOptions.defaults())),
             RouterTarget.VRCFT: self.__update_vrcft(config, ports),
             RouterTarget.LIVELINK: self.__update_known(
@@ -362,9 +414,8 @@ class RouterPipeline:
             RouterTarget.IFACIALMOCAP: self.__update_ifacialmocap(config, ports),
         }
 
-        # All of them are inside VRCFaceTracking, and it sends the face to VRChat too
-        self.__vrcft_active = any(statuses[target].state is RouterTargetState.ACTIVE
-                                  for target in (RouterTarget.VRCFT, RouterTarget.BABBLE))
+        vrcft_active = [target for target in VRCFT_TARGETS if statuses[target].state is RouterTargetState.ACTIVE]
+        self.__vrcft_active = bool(vrcft_active)
         self.__vrchat_paused = not config.vrchat or self.__vrcft_active
 
         if config.vrchat:
@@ -373,7 +424,7 @@ class RouterPipeline:
             self.__stop_discovery(br.Protocol.VRCHAT)
 
         self.__update_configs()
-        statuses[RouterTarget.VRCHAT] = self.__get_vrchat_status(config)
+        statuses[RouterTarget.VRCHAT] = self.__get_vrchat_status(config, vrcft_active)
 
         with self.__lock:
             self.__statuses = statuses
@@ -434,20 +485,21 @@ class RouterPipeline:
         return RouterTargetStatus(RouterTargetState.WAITING,
                                   f"Enter the IP of this computer in the other program: {own}")
 
-    def __get_vrchat_status(self, config: RouterConfig) -> RouterTargetStatus:
+    def __get_vrchat_status(self, config: RouterConfig, vrcft_active: list[RouterTarget]) -> RouterTargetStatus:
         if not config.vrchat:
             return RouterTargetStatus(RouterTargetState.OFF, "Off")
 
         connections = self.__get_connections(br.Protocol.VRCHAT)
-        if self.__vrcft_active:
+        if vrcft_active:
+            names = " and ".join(f'"{TARGET_NAMES[target]}"' for target in vrcft_active)
             return RouterTargetStatus(RouterTargetState.PAUSED, "VRCFaceTracking moves the avatar. "
-                                                                "Turn it off here to send directly")
+                                                                f"Turn off {names} here to send directly")
 
         ready = [connection for connection in connections if connection.avatar_id is not None]
         if ready:
             texts = []
             for connection in ready:
-                game = "ChilloutVR" if connection.name.startswith("ChilloutVR") else "VRChat"
+                game = get_program_name(connection)
                 count = len(self.__session.router.outputs(connection.id))
                 texts.append(f"{game}: {count} face parameters" if count
                              else f"{game}: this avatar has no face tracking")
@@ -538,14 +590,6 @@ class RouterPipeline:
             if self.__discoveries.pop(protocol, None) is not None:
                 self.__session.router.stop_discovery(protocol)
 
-    def __update_smoothing(self, level: SmoothingLevel):
-        if level == self.__applied_smoothing:
-            return
-        numbers, rotations = _SMOOTHING[level]
-        self.__session.router.set_chain(list(RouterFrameEncoder.NUMBERS), numbers)
-        self.__session.router.set_chain(list(RouterFrameEncoder.ROTATIONS), rotations)
-        self.__applied_smoothing = level
-
     def __update_absent_parameters(self):
         """Parameters that no tracker gives: the user has disabled them or the model does not work."""
         if not self.__last_seen:
@@ -575,7 +619,12 @@ class RouterPipeline:
                     raise
 
     def __build_config(self, protocol: br.Protocol, avatar_id: str | None) -> br.ConnectionConfig:
-        config = br.ConnectionConfig.defaults().with_mode(self.__get_solver_mode(protocol, avatar_id))
+        solver = self.__get_solver(protocol, avatar_id)
+        config = _DEFAULT_CONFIG.with_mode(solver.mode)
+        try:
+            config = config.with_smoothing(solver.gain, solver.drift)
+        except br.RouterErrorException as e:  # The user can edit the file
+            _logger.warning(f"Wrong speed of the outputs in the config: {e.error.message}")
         outputs = _OUTPUTS[protocol]
 
         if protocol == br.Protocol.VRCHAT and self.__vrchat_paused:
@@ -674,31 +723,43 @@ class RouterPipeline:
             return self.__get_avatar_config(avatar_id).disabled_outputs
         return self.__config_manager.config.router.disabled_outputs.get(protocol.name, [])
 
-    def __get_solver_mode(self, protocol: br.Protocol, avatar_id: str | None) -> br.SolverMode:
+    def __get_solver(self, protocol: br.Protocol, avatar_id: str | None) -> SolverSettings:
         if protocol == br.Protocol.VRCHAT:
-            name = self.__get_avatar_config(avatar_id).solver_mode
+            avatar = self.__get_avatar_config(avatar_id)
+            mode, gain, drift = avatar.solver_mode, avatar.solver_gain, avatar.solver_drift
         else:
-            name = self.__config_manager.config.router.solver_modes.get(protocol.name)
-        return br.SolverMode.__members__.get(name, self.__get_default_solver_mode(protocol))
+            config = self.__config_manager.config.router
+            mode, gain, drift = (values.get(protocol.name) for values in
+                                 (config.solver_modes, config.solver_gains, config.solver_drifts))
+        default = self.__get_default_solver(protocol)
+        return SolverSettings(br.SolverMode.__members__.get(mode, default.mode),
+                              default.gain if gain is None else gain, default.drift if drift is None else drift)
 
     @staticmethod
-    def __get_default_solver_mode(protocol: br.Protocol) -> br.SolverMode:
+    def __get_default_solver(protocol: br.Protocol) -> SolverSettings:
         # Other programs take the shapes of ARKit, almost the same that FoxyFace has
-        return br.SolverMode.SMOOTH if protocol == br.Protocol.VRCHAT else br.SolverMode.GRAPH
+        return SolverSettings(br.SolverMode.SMOOTH if protocol == br.Protocol.VRCHAT else br.SolverMode.GRAPH)
 
-    def __save_settings(self, connection: br.ConnectionInfo, mode: br.SolverMode, disabled: list[DisabledOutputConfig]):
+    def __save_settings(self, connection: br.ConnectionInfo, solver: SolverSettings,
+                        disabled: list[DisabledOutputConfig]):
         """Saves the settings of the avatar or of the program and applies them."""
-        # The default is not saved, it can become better in a new version
-        name = mode.name if mode != self.__get_default_solver_mode(connection.protocol) else ""
+        # The defaults are not saved, they can become better in a new version
+        default = self.__get_default_solver(connection.protocol)
+        mode = solver.mode.name if solver.mode != default.mode else ""
+        gain = solver.gain if solver.gain != default.gain else None
+        drift = solver.drift if solver.drift != default.drift else None
 
         if connection.protocol != br.Protocol.VRCHAT:
             config = self.__config_manager.config.router
-            config.solver_modes = self.__replace(config.solver_modes, connection.protocol.name, name)
-            config.disabled_outputs = self.__replace(config.disabled_outputs, connection.protocol.name, disabled)
+            name = connection.protocol.name
+            config.solver_modes = self.__replace(config.solver_modes, name, mode or None)
+            config.solver_gains = self.__replace(config.solver_gains, name, gain)
+            config.solver_drifts = self.__replace(config.solver_drifts, name, drift)
+            config.disabled_outputs = self.__replace(config.disabled_outputs, name, disabled or None)
             self.apply_config()
         elif connection.avatar_id is not None:
-            self.__avatar_config_manager.save(connection.avatar_id,
-                                              AvatarConfig(solver_mode=name, disabled_outputs=disabled))
+            self.__avatar_config_manager.save(connection.avatar_id, AvatarConfig(
+                solver_mode=mode, solver_gain=gain, solver_drift=drift, disabled_outputs=disabled))
             self.__wake_event.set()
 
     @staticmethod
@@ -712,6 +773,7 @@ class RouterPipeline:
         return ip.strip("[]"), int(port)
 
     @staticmethod
-    def __replace[T](values: dict[str, T], key: str, value: T) -> dict[str, T]:
+    def __replace[T](values: dict[str, T], key: str, value: T | None) -> dict[str, T]:
+        """None removes the key."""
         result = {**values, key: value}
-        return {key: value for key, value in result.items() if value}
+        return {key: value for key, value in result.items() if value is not None}

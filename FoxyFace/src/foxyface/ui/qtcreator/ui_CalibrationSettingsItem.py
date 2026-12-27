@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'CalibrationSettingsItem.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.9.0
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -16,8 +16,8 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFrame,
-    QHBoxLayout, QLabel, QProgressBar, QSizePolicy,
-    QVBoxLayout, QWidget)
+    QHBoxLayout, QLabel, QProgressBar, QPushButton,
+    QSizePolicy, QVBoxLayout, QWidget)
 
 class Ui_CalibrationSettingsItem(object):
     def setupUi(self, CalibrationSettingsItem):
@@ -41,6 +41,12 @@ class Ui_CalibrationSettingsItem(object):
         self.source_combobox.setObjectName(u"source_combobox")
 
         self.header_frame.addWidget(self.source_combobox)
+
+        self.response_btn = QPushButton(CalibrationSettingsItem)
+        self.response_btn.setObjectName(u"response_btn")
+        self.response_btn.setCheckable(True)
+
+        self.header_frame.addWidget(self.response_btn)
 
 
         self.verticalLayout.addLayout(self.header_frame)
@@ -166,6 +172,7 @@ class Ui_CalibrationSettingsItem(object):
 
     def retranslateUi(self, CalibrationSettingsItem):
 
+        self.response_btn.setText(QCoreApplication.translate("CalibrationSettingsItem", u"Filter and Curve", None))
         self.negative_lb.setText(QCoreApplication.translate("CalibrationSettingsItem", u"Max Negative:", None))
         self.neutral_lb.setText(QCoreApplication.translate("CalibrationSettingsItem", u"Neutral:", None))
         self.positive_lb.setText(QCoreApplication.translate("CalibrationSettingsItem", u"Max Positive:", None))

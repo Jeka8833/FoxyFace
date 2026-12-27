@@ -54,6 +54,7 @@ dependencies = [
     "sounddevice",
     "requests",
     "cv2-enumerate-cameras",
+    "blendshape-router",
     "psutil",
 ]
 

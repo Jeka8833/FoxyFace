@@ -42,6 +42,16 @@
        </item>
       </widget>
      </item>
+     <item>
+      <widget class="QPushButton" name="response_btn">
+       <property name="text">
+        <string>Filter and Curve</string>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
     </layout>
    </item>
    <item>

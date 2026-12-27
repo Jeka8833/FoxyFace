@@ -6,9 +6,11 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QSizePolicy, QSpacerItem
 
 from foxyface.config.ConfigManager import ConfigManager
+from foxyface.config.schemas.core.MediaPipeConfig import MediaPipeConfig
 from foxyface.config.schemas.core.ProcessingConfig import ProcessingConfig
 from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
+from foxyface.stream.router.ResponsePreview import ResponsePreview
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.qtcreator.ui_CalibrationSettings import Ui_CalibrationWindow
 from foxyface.ui.widgets.CalibrationWidget import CalibrationWidget
@@ -63,13 +65,14 @@ _logger = logging.getLogger(__name__)
 
 
 class CalibrationWindow(FoxyWindow):
-    update_statistic_event: Signal = Signal(object, object)
+    update_statistic_event: Signal = Signal(object, object, object)
 
     def __init__(self, config_manager: ConfigManager, processing_pipeline: ProcessingPipeline):
         super().__init__()
 
         self.__config_manager = config_manager
         self.__processing_pipeline = processing_pipeline
+        self.__response_preview = ResponsePreview()
 
         self.__ui = Ui_CalibrationWindow()
         self.__ui.setupUi(self)
@@ -79,6 +82,7 @@ class CalibrationWindow(FoxyWindow):
         self.__last_label_update_time: int = time.perf_counter_ns()
         self.__set_default_values()
 
+        self.__ui.reset_head_center_btn.clicked.connect(self.__reset_head_center)
         self.__ui.full_reset_btn.clicked.connect(self.__full_reset)
         self.__ui.save_btn.clicked.connect(self.__save)
 
@@ -96,14 +100,21 @@ class CalibrationWindow(FoxyWindow):
             widget.close()
 
     def __reset_head_center(self):
-        self.__config_manager.config.media_pipe.head_rotation_transformation = []
+        default = MediaPipeConfig().head_rotation_transformation
+        self.__config_manager.config.media_pipe.head_rotation_transformation = default
+        self.__save()
 
     def __full_reset(self):
         self.__config_manager.config.processing = ProcessingConfig()
         self.__save()
+        self.__reload_responses()
 
     def __save(self):
         self.__config_manager.write()
+
+    def __reload_responses(self):
+        for widget in self.__calibration_widgets.values():
+            widget.reload_response()
 
     def __set_default_values(self):
         for enu in _head_global:
@@ -132,6 +143,9 @@ class CalibrationWindow(FoxyWindow):
         self.__ui.head_bottom_container.addSpacerItem(
             QSpacerItem(20, 20, QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding))
 
+        for calibration_widget in self.__calibration_widgets.values():
+            calibration_widget.response_copied.connect(self.__reload_responses)
+
     def __statistic_loop(self):
         while not self.is_closed.is_set():
             try:
@@ -142,20 +156,23 @@ class CalibrationWindow(FoxyWindow):
                 except TimeoutError:
                     pass
 
+                calibrated_blendshapes = {}
                 output_blendshapes = {}
                 try:
                     frame = self.__processing_pipeline.ui_stream_output.poll(timeout=1.0)
-                    output_blendshapes = frame.blend_shapes
+                    calibrated_blendshapes = frame.blend_shapes
+                    output_blendshapes = self.__response_preview.calculate(frame, self.__config_manager.config)
                 except TimeoutError:
                     pass
 
-                self.update_statistic_event.emit(input_blendshapes, output_blendshapes)
+                self.update_statistic_event.emit(input_blendshapes, calibrated_blendshapes, output_blendshapes)
             except InterruptedError:
                 return
             except Exception:
                 _logger.warning("Error in statistic thread", exc_info=True, stack_info=True)
 
     def __update_statistic_value(self, input_values: dict[GeneralBlendShapeEnum, float],
+                                 calibrated_values: dict[GeneralBlendShapeEnum, float],
                                  output_values: dict[GeneralBlendShapeEnum, float]):
         update_label = time.perf_counter_ns() - self.__last_label_update_time > 250_000_000
 
@@ -163,4 +180,5 @@ class CalibrationWindow(FoxyWindow):
             self.__last_label_update_time = time.perf_counter_ns()
 
         for key, widget in self.__calibration_widgets.items():
-            widget.update_value(update_label, input_values.get(key), output_values.get(key))
+            widget.update_value(update_label, input_values.get(key), calibrated_values.get(key),
+                                output_values.get(key))
