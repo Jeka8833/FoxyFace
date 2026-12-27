@@ -67,7 +67,7 @@ class AutoCalibrationWindow(FoxyWindow):
             self.__max_thread_stop_event = Event()
             self.__max_pose_calibration_future = self.__auto_calibration_endpoint.auto_calibration.max_pose_async(
                 self.__to_general_blend_shape(self.__ui.max_pose_selected_list), self.__max_thread_stop_event,
-                timeout=3.0)
+                cancel_event=self.is_closed, timeout=3.0)
 
             self.__max_pose_calibration_future.add_done_callback(self.__pose_calibration_end)
         else:
@@ -132,6 +132,9 @@ class AutoCalibrationWindow(FoxyWindow):
         self.__normal_pose_calibration_future.add_done_callback(self.__pose_calibration_end)
 
     def __pose_calibration_end(self, future: Future[bool]):
+        if self.is_closed.is_set():
+            return
+
         try:
             if future.result():
                 UiSoundUtil.play_good_sound()

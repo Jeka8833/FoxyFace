@@ -20,6 +20,7 @@ class Status(IntEnum):
     NOT_LOADED = 0
     LOADED = 1
     CRASHED = 2
+    LOAD_FAILED = 3
 
 
 def _onnx_worker_loop(log_queue, cmd_queue, output_queue, frame_timestamp, frame_image,
@@ -54,6 +55,8 @@ def _onnx_worker_loop(log_queue, cmd_queue, output_queue, frame_timestamp, frame
                             f"intra_op_num_threads: {cmd[2]}, allow_spinning: {cmd[3]}")
                         model_run_status.value = Status.LOADED
                     except Exception:
+                        model_run_status.value = Status.LOAD_FAILED
+
                         process_logger.error("Failed to load MediaPipe Tongue model",
                                              exc_info=True, stack_info=True)
                 elif cmd[0] == "stop":

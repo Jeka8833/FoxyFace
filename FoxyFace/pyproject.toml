@@ -61,7 +61,7 @@ dependencies = [
 [project.optional-dependencies]
 default = [
     "onnxruntime-directml; platform_system == 'Windows'",
-    "onnxruntime-coreml; platform_system == 'Darwin'",
+    "onnxruntime; platform_system == 'Darwin'",
     "onnxruntime; platform_system == 'Linux'",
 ]
 nvidia = [

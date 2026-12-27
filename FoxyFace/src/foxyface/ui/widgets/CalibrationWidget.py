@@ -158,9 +158,11 @@ class CalibrationWidget(QWidget):
         self.__recreate_source_list.emit(select_names, selected_index, blocked_list)
 
     def __recreate_source(self, source_list: list[str], selected: int, blocked_list: set[int]):
+        self.__ui.source_combobox.blockSignals(True)
         self.__ui.source_combobox.clear()
         self.__ui.source_combobox.addItems(source_list)
         self.__ui.source_combobox.setCurrentIndex(selected)
+        self.__ui.source_combobox.blockSignals(False)
 
         model = self.__ui.source_combobox.model()
         for index in blocked_list:

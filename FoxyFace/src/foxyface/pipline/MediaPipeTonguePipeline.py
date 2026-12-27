@@ -63,6 +63,9 @@ class MediaPipeTonguePipeline:
     def process_status(self) -> Status:
         return self.__stream.process_status
 
+    def set_status_listener(self, listener: Callable[[], None]) -> None:
+        self.__stream.set_status_listener(listener)
+
     def close(self):
         if self.__preview_window is not None:
             self.__preview_window.close()

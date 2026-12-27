@@ -1,5 +1,6 @@
 import logging
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
+from threading import Event, Thread
 
 import requests
 from packaging.version import Version
@@ -15,12 +16,13 @@ _logger = logging.getLogger(__name__)
 class UpdateChecker:
     __VERSION_FILE_URL = "https://raw.githubusercontent.com/Jeka8833/FoxyFace/refs/heads/main/FoxyFace/current_release.json"
     __HEADERS = {"User-Agent": f"FoxyFace-{str(AppConstants.VERSION)}"}
+    __TIMEOUT_SECONDS = 10.0
 
     def __init__(self, config_manager: ConfigManager, main_window: MainWindow):
         self.__config_manager = config_manager
         self.__main_window = main_window
 
-        self.__thread_pool: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Update Checker")
+        self.__close_event = Event()
 
         self.__update_window: HasUpdateWindow | None = None
 
@@ -31,10 +33,14 @@ class UpdateChecker:
             _logger.info("Skipping update check")
 
     def manual_check(self) -> Future[bool]:
-        return self.__thread_pool.submit(self.__update_check)
+        future = Future[bool]()
+
+        Thread(target=lambda: future.set_result(self.__update_check()), daemon=True, name="Update Checker").start()
+
+        return future
 
     def close(self) -> None:
-        self.__thread_pool.shutdown(cancel_futures=True)
+        self.__close_event.set()
 
     def __enter__(self):
         return self
@@ -44,8 +50,11 @@ class UpdateChecker:
 
     def __update_check(self) -> bool:
         try:
-            # Used requests library because of automatic GZIP, easy to update libraries and other stuff
-            request_result = requests.get(UpdateChecker.__VERSION_FILE_URL, headers=UpdateChecker.__HEADERS)
+            request_result = requests.get(UpdateChecker.__VERSION_FILE_URL, headers=UpdateChecker.__HEADERS,
+                                          timeout=UpdateChecker.__TIMEOUT_SECONDS)
+
+            if self.__close_event.is_set():
+                return False
 
             json_content = request_result.json()
 

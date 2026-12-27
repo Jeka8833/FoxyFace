@@ -6,6 +6,7 @@ import queue
 import signal
 from multiprocessing import Process
 from threading import Event, Thread
+from typing import Callable
 
 import numpy as np
 
@@ -37,6 +38,9 @@ class MediaPipeTongueStream:
         self.__output_queue = None
         self.__frame_condition = None
         self.__model_run_status = None
+
+        self.__status_listener: Callable[[], None] | None = None
+        self.__last_status: Status | None = None
 
         self.__close_event = Event()
 
@@ -70,6 +74,10 @@ class MediaPipeTongueStream:
             return Status.NOT_LOADED
 
         return Status(status.value)
+
+    def set_status_listener(self, listener: Callable[[], None]) -> None:
+        self.__status_listener = listener
+        self.__last_status = None
 
     def load_model(self, provider_name: str | None, intra_op_num_threads: int, allow_spinning: bool,
                    device_id: int) -> None:
@@ -115,7 +123,7 @@ class MediaPipeTongueStream:
         self.__cmd_queue = self.__ctx.Queue()
         self.__output_queue = self.__ctx.Queue()
         self.__frame_condition = self.__ctx.Condition()
-        self.__model_run_status = self.__ctx.Value(ctypes.c_uint8, 0)
+        self.__model_run_status = self.__ctx.Value(ctypes.c_uint8, 0, lock=False)
 
         self.__worker = self.__ctx.Process(
             target=_onnx_worker_loop,
@@ -200,9 +208,22 @@ class MediaPipeTongueStream:
 
                 self.__close_event.wait(0.005)
 
+    def __check_status(self):
+        listener = self.__status_listener
+        if listener is None:
+            return
+
+        status = self.process_status
+        if status is not self.__last_status:
+            self.__last_status = status
+
+            listener()
+
     def __read_results_loop(self):
         while not self.__close_event.is_set():
             try:
+                self.__check_status()
+
                 timestamp, tongue_out = self.__output_queue.get(timeout=0.05)
 
                 self.__stream_root.put(BlendShapesFrame(

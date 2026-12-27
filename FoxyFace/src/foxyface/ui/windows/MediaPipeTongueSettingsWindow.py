@@ -82,6 +82,9 @@ class MediaPipeTongueSettingsWindow(FoxyWindow):
         try:
             status = self.__tongue_pipeline.process_status
             if status is Status.NOT_LOADED:
+                self.__ui.error_message_lb.setText("The model is loading")
+                self.__ui.error_message_lb.show()
+            elif status is Status.LOAD_FAILED:
                 self.__ui.error_message_lb.setText("Fail to load model, check the console")
                 self.__ui.error_message_lb.show()
             elif status is Status.CRASHED:

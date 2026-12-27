@@ -62,6 +62,8 @@ class ProcessingPipeline:
         # ==== Other Staff Block ====
         self.__mixer = MixerFilterStream(self.__buffer)
         self.__mixer_options_listener: ConfigUpdateListener = self.__register_change_mixer_options()
+        self.__media_pipe_tongue_pipeline.set_status_listener(
+            lambda: self.__config_manager.check_update_listener(self.__mixer_options_listener))
 
         self.__calibration_options = CalibrateProcessingOptions()
         self.__calibration_options_listener: ConfigUpdateListener = self.__register_change_calibration_options()
@@ -165,6 +167,8 @@ class ProcessingPipeline:
             lambda config: config.babble.device_id,
             lambda config: config.babble.model_path,
             lambda config: config.babble.provider,
+            lambda _: self.__is_media_pipe_tongue_ready(),
+            lambda _: self.__is_babble_ready(),
         ]
 
         return self.__config_manager.create_update_listener(self.__update_mixer_options, watch_array, True)
@@ -175,14 +179,20 @@ class ProcessingPipeline:
 
         disabled_routes_dict = {
             MixerRoute.MEDIA_PIPE_TONGUE: config_manager.config.media_pipe_tongue.enabled
-                                          and self.__media_pipe_tongue_pipeline.process_status is not Status.CRASHED,
+                                          and self.__is_media_pipe_tongue_ready(),
             MixerRoute.BABBLE: config_manager.config.babble.enabled
-                               and self.__babble_pipeline.get_model_loader().model,
+                               and self.__is_babble_ready(),
         }
 
         disabled_routes = {key for key, value in disabled_routes_dict.items() if not value}
 
         self.mixer.update_routes(custom_route, disabled_routes)
+
+    def __is_media_pipe_tongue_ready(self) -> bool:
+        return self.__media_pipe_tongue_pipeline.process_status is Status.LOADED
+
+    def __is_babble_ready(self) -> bool:
+        return self.__babble_pipeline.get_model_loader().model is not None
 
     def __register_change_calibration_options(self) -> ConfigUpdateListener:
         watch_array: list[Callable[[Config], Any]] = [

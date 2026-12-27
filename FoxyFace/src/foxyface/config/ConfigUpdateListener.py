@@ -17,8 +17,7 @@ class ConfigUpdateListener:
         self.__update_callback: Callable[[ConfigManager], None] = update_callback
         self.__watched_elements: list[Callable[[Config], Any]] | None = watched_elements
 
-        self.__previous_values: list[Any] = [None] * (len(watched_elements) if watched_elements is not None else 0)
-        self.__update_previous_values()
+        self.__previous_values: list[Any] | None = copy.deepcopy(self.__get_values())
 
         if call_on_create:
             try:
@@ -26,12 +25,8 @@ class ConfigUpdateListener:
             except Exception:
                 _logger.warning("Failed to call update", exc_info=True, stack_info=True)
 
-    def __update_previous_values(self):
-        if self.__watched_elements is None:
-            return
-
-        for i in range(len(self.__watched_elements)):
-            self.__previous_values[i] = copy.deepcopy(self.__watched_elements[i](self.__config_manager.config))
+    def __get_values(self) -> list[Any]:
+        return [element(self.__config_manager.config) for element in self.__watched_elements or ()]
 
     def call_update(self) -> bool:
         try:
@@ -39,11 +34,13 @@ class ConfigUpdateListener:
                 self.__update_callback(self.__config_manager)
                 return True
 
-            for i in range(len(self.__watched_elements)):
-                if self.__watched_elements[i](self.__config_manager.config) != self.__previous_values[i]:
-                    self.__update_callback(self.__config_manager)
-                    self.__update_previous_values()
-                    return True
+            values = self.__get_values()
+            if values != self.__previous_values:
+                values = copy.deepcopy(values)
+                self.__previous_values = None
+                self.__update_callback(self.__config_manager)
+                self.__previous_values = values
+                return True
         except Exception:
             _logger.warning("Failed to call update", exc_info=True, stack_info=True)
 

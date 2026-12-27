@@ -142,7 +142,9 @@ class CameraSettingsWindow(FoxyWindow):
                     self.__config_manager.config.camera.camera_info = self.__camera_list.find_or_create_by_backend_and_index(
                         backend.index, idx)
             else:
-                self.__config_manager.config.camera.camera_info = self.__ui.available_cameras_cb.currentData()
+                camera: CameraEntry | None = self.__ui.available_cameras_cb.currentData()
+                if camera is not None:
+                    self.__config_manager.config.camera.camera_info = camera
 
             self.__config_manager.write()
         except Exception:

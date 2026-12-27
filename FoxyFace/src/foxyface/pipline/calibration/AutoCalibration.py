@@ -28,9 +28,9 @@ class AutoCalibration:
                            average_time: float = 1.0) -> Future[bool]:
         return self.__thread_pool.submit(self.__neutral_pose, calibration_list, calibrate_rotation, average_time)
 
-    def max_pose_async(self, calibration_list: list[GeneralBlendShapeEnum], cancel_event: Event,
+    def max_pose_async(self, calibration_list: list[GeneralBlendShapeEnum], stop_event: Event, cancel_event: Event,
                        timeout: float = 1.0) -> Future[bool]:
-        return self.__thread_pool.submit(self.__max_pose, calibration_list, cancel_event, timeout)
+        return self.__thread_pool.submit(self.__max_pose, calibration_list, stop_event, cancel_event, timeout)
 
     def close(self):
         self.__thread_pool.shutdown(cancel_futures=True, wait=True)
@@ -86,13 +86,13 @@ class AutoCalibration:
 
         return True
 
-    def __max_pose(self, calibration_list: list[GeneralBlendShapeEnum], cancel_event: Event,
+    def __max_pose(self, calibration_list: list[GeneralBlendShapeEnum], stop_event: Event, cancel_event: Event,
                    timeout: float = 1.0) -> bool:
         record_list: dict[GeneralBlendShapeEnum, list[float]] = {}
         try:
             self.__general_blend_shapes_stream.poll(timeout)  # Drop first frame
 
-            while not cancel_event.is_set():
+            while not stop_event.is_set() and not cancel_event.is_set():
                 frame = self.__general_blend_shapes_stream.poll(timeout)
 
                 for key, value in frame.blend_shapes.items():
@@ -101,6 +101,9 @@ class AutoCalibration:
         except TimeoutError:
             return False
         except InterruptedError:
+            return False
+
+        if cancel_event.is_set() or not record_list:
             return False
 
         for key, value in record_list.items():

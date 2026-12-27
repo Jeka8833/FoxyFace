@@ -173,6 +173,8 @@ class RouterPipeline:
         self.__vrcft_active = False
         self.__absent_parameters: frozenset[br.Parameter] = frozenset()
 
+        self.__logged_mistakes: set[str] = set()
+
         # Only the UI thread changes it
         self.__seen_outputs: dict[tuple[int, str | None], set[str]] = {}
 
@@ -615,8 +617,9 @@ class RouterPipeline:
                 router.configure(connection.id, config)
                 self.__applied_configs[connection.id] = config
             except br.RouterErrorException as e:
-                if e.error.code != br.ErrorCode.NOT_FOUND:  # The program was closed right now
-                    raise
+                if e.error.code == br.ErrorCode.NOT_FOUND:
+                    continue
+                self.__log_mistake(f"Failed to configure {get_program_name(connection)}: {e.error.message}")
 
     def __build_config(self, protocol: br.Protocol, avatar_id: str | None) -> br.ConnectionConfig:
         solver = self.__get_solver(protocol, avatar_id)
@@ -624,7 +627,7 @@ class RouterPipeline:
         try:
             config = config.with_smoothing(solver.gain, solver.drift)
         except br.RouterErrorException as e:  # The user can edit the file
-            _logger.warning(f"Wrong speed of the outputs in the config: {e.error.message}")
+            self.__log_mistake(f"Wrong speed of the outputs in the config: {e.error.message}")
         outputs = _OUTPUTS[protocol]
 
         if protocol == br.Protocol.VRCHAT and self.__vrchat_paused:
@@ -632,10 +635,13 @@ class RouterPipeline:
 
         for item in self.__get_disabled(protocol, avatar_id):
             try:
-                config = config.with_disabled([br.Output[item.output]], br.OutputPart[item.part],
-                                              br.DisableMode[item.mode])
+                output, part = br.Output[item.output], br.OutputPart[item.part]
+                if part != br.OutputPart.WHOLE and not self.__has_two_sides(output):
+                    self.__log_mistake(f"Only the whole output can be disabled: {item}")
+                    continue
+                config = config.with_disabled([output], part, br.DisableMode[item.mode])
             except (KeyError, br.RouterErrorException):
-                _logger.warning(f"Unknown disabled output in the config: {item}")
+                self.__log_mistake(f"Unknown disabled output in the config: {item}")
 
         removed: list[br.Output] = []
         if protocol == br.Protocol.VRCHAT:
@@ -711,6 +717,16 @@ class RouterPipeline:
         return self.__build_config(br.Protocol.VRCHAT, request.avatar_id)
 
     # ==== Helpers ====
+
+    def __log_mistake(self, text: str):
+        if text not in self.__logged_mistakes:
+            self.__logged_mistakes.add(text)
+            _logger.warning(text)
+
+    @staticmethod
+    def __has_two_sides(output: br.Output) -> bool:
+        info = br.output_info(output)
+        return bool(info.upper) and bool(info.lower)
 
     def __get_connections(self, *protocols: br.Protocol) -> list[br.ConnectionInfo]:
         return [connection for connection in self.__session.router.connections() if connection.protocol in protocols]
