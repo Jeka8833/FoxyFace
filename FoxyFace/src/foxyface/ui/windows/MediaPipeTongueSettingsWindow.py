@@ -41,8 +41,6 @@ class MediaPipeTongueSettingsWindow(FoxyWindow):
 
     def __set_default_values(self):
         self.__ui.use_nn_cb.setChecked(self.__config_manager.config.media_pipe_tongue.enabled)
-        self.__ui.mincutoff_dsb.setValue(self.__config_manager.config.media_pipe_tongue.mincutoff)
-        self.__ui.beta_dsb.setValue(self.__config_manager.config.media_pipe_tongue.beta)
         self.__ui.left_right_pad_sb.setValue(self.__config_manager.config.media_pipe_tongue.padding_x)
         self.__ui.top_pad_sb.setValue(self.__config_manager.config.media_pipe_tongue.padding_top)
         self.__ui.bottom_pad_sb.setValue(self.__config_manager.config.media_pipe_tongue.padding_bottom)
@@ -64,8 +62,6 @@ class MediaPipeTongueSettingsWindow(FoxyWindow):
     def __save(self):
         try:
             self.__config_manager.config.media_pipe_tongue.enabled = self.__ui.use_nn_cb.isChecked()
-            self.__config_manager.config.media_pipe_tongue.mincutoff = self.__ui.mincutoff_dsb.value()
-            self.__config_manager.config.media_pipe_tongue.beta = self.__ui.beta_dsb.value()
             self.__config_manager.config.media_pipe_tongue.padding_x = self.__ui.left_right_pad_sb.value()
             self.__config_manager.config.media_pipe_tongue.padding_top = self.__ui.top_pad_sb.value()
             self.__config_manager.config.media_pipe_tongue.padding_bottom = self.__ui.bottom_pad_sb.value()

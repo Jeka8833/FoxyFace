@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'BabbleSettings.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.11.1
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -15,10 +15,10 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
-    QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMainWindow, QPushButton, QSizePolicy, QSpacerItem,
-    QSpinBox, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow,
+    QPushButton, QSizePolicy, QSpacerItem, QSpinBox,
+    QToolButton, QVBoxLayout, QWidget)
 
 class Ui_BabbleSettings(object):
     def setupUi(self, BabbleSettings):
@@ -80,52 +80,6 @@ class Ui_BabbleSettings(object):
         self.max_head_rotation_x_sp.setValue(30)
 
         self.verticalLayout_2.addWidget(self.max_head_rotation_x_sp)
-
-        self.verticalSpacer = QSpacerItem(20, 20, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-
-        self.verticalLayout_2.addItem(self.verticalSpacer)
-
-        self.filter_setting_lb = QLabel(self.centralwidget)
-        self.filter_setting_lb.setObjectName(u"filter_setting_lb")
-        self.filter_setting_lb.setFont(font)
-        self.filter_setting_lb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        self.verticalLayout_2.addWidget(self.filter_setting_lb)
-
-        self.filter_setting_line = QFrame(self.centralwidget)
-        self.filter_setting_line.setObjectName(u"filter_setting_line")
-        self.filter_setting_line.setFrameShape(QFrame.Shape.HLine)
-        self.filter_setting_line.setFrameShadow(QFrame.Shadow.Sunken)
-
-        self.verticalLayout_2.addWidget(self.filter_setting_line)
-
-        self.mincutoff_lb = QLabel(self.centralwidget)
-        self.mincutoff_lb.setObjectName(u"mincutoff_lb")
-
-        self.verticalLayout_2.addWidget(self.mincutoff_lb)
-
-        self.mincutoff_sp = QDoubleSpinBox(self.centralwidget)
-        self.mincutoff_sp.setObjectName(u"mincutoff_sp")
-        self.mincutoff_sp.setDecimals(6)
-        self.mincutoff_sp.setMinimum(0.000001000000000)
-        self.mincutoff_sp.setSingleStep(0.010000000000000)
-        self.mincutoff_sp.setValue(1.000000000000000)
-
-        self.verticalLayout_2.addWidget(self.mincutoff_sp)
-
-        self.beta_lb = QLabel(self.centralwidget)
-        self.beta_lb.setObjectName(u"beta_lb")
-
-        self.verticalLayout_2.addWidget(self.beta_lb)
-
-        self.beta_sp = QDoubleSpinBox(self.centralwidget)
-        self.beta_sp.setObjectName(u"beta_sp")
-        self.beta_sp.setDecimals(6)
-        self.beta_sp.setMinimum(0.000001000000000)
-        self.beta_sp.setSingleStep(0.010000000000000)
-        self.beta_sp.setValue(0.900000000000000)
-
-        self.verticalLayout_2.addWidget(self.beta_sp)
 
         self.verticalSpacer_3 = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
@@ -278,9 +232,6 @@ class Ui_BabbleSettings(object):
         self.use_babble_cb.setText(QCoreApplication.translate("BabbleSettings", u"Use Babble neural network", None))
         self.max_head_rotation_y_lb.setText(QCoreApplication.translate("BabbleSettings", u"Max head up-down rotation degree:", None))
         self.max_head_rotation_x_lb.setText(QCoreApplication.translate("BabbleSettings", u"Max head left-right rotation degree:", None))
-        self.filter_setting_lb.setText(QCoreApplication.translate("BabbleSettings", u"Filter Settings", None))
-        self.mincutoff_lb.setText(QCoreApplication.translate("BabbleSettings", u"Mincutoff:", None))
-        self.beta_lb.setText(QCoreApplication.translate("BabbleSettings", u"Beta:", None))
         self.nn_settings_lb.setText(QCoreApplication.translate("BabbleSettings", u"Neural Network Settings", None))
         self.custom_model_lb.setText(QCoreApplication.translate("BabbleSettings", u"Custom Babble Model Path:", None))
         self.selected_path_le.setPlaceholderText(QCoreApplication.translate("BabbleSettings", u"Default Model", None))

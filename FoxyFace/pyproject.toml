@@ -46,7 +46,6 @@ dependencies = [
     "PySide6",
     "opencv-contrib-python", # Qt conflict, but I can't do anything
     "dataclass-wizard",
-    "OneEuroFilter",
     "packaging",
     "scipy",
     "numpy",

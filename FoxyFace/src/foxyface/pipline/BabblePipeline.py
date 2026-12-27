@@ -14,8 +14,6 @@ from foxyface.stream.babble.imageprocessing.BabblePreview import BabblePreview
 from foxyface.stream.core.StreamWriteOnly import StreamWriteOnly
 from foxyface.stream.core.components.SingleBufferStream import SingleBufferStream
 from foxyface.stream.mediapipe.face.core.MediaPipeFrame import MediaPipeFrame
-from foxyface.stream.postprocessing.filter.BlendShapesOneEuroFilter import BlendShapesOneEuroFilter
-from foxyface.stream.postprocessing.filter.BlendShapesOneEuroFilterOptions import BlendShapesOneEuroFilterOptions
 from foxyface.stream.postprocessing.frames.BlendShapesFrame import BlendShapesFrame
 
 
@@ -33,22 +31,17 @@ class BabblePipeline:
         processed_stream = BabbleImageProcessing(self.__buffer, self.__processing_options, self.__babble_loader)
         self.__stream = BabbleStream(processed_stream, 1.0, self.__babble_loader)
 
-        self.__filter_processing_options = BlendShapesOneEuroFilterOptions()
-        self.__babble_stream = BlendShapesOneEuroFilter[BabbleBlendshapeEnum](self.__filter_processing_options)
-        self.__stream.register_stream(self.__babble_stream)
-
         self.__babble_loader_options_listener: ConfigUpdateListener = self.__register_change_babble_loader_options()
         self.__processing_options_listener: ConfigUpdateListener = self.__register_change_processing_options()
         self.__enabled_listener: ConfigUpdateListener = self.__register_change_enabled()
-        self.__filter_processing_options_listener: ConfigUpdateListener = self.__register_change_filter_processing_options()
 
         self.__preview_window: BabblePreview | None = None
 
     def register_stream(self, stream: StreamWriteOnly[BlendShapesFrame[BabbleBlendshapeEnum]]) -> None:
-        self.__babble_stream.register_stream(stream)
+        self.__stream.register_stream(stream)
 
     def unregister_stream(self, stream: StreamWriteOnly[BlendShapesFrame[BabbleBlendshapeEnum]]) -> None:
-        self.__babble_stream.unregister_stream(stream)
+        self.__stream.unregister_stream(stream)
 
     def trigger_view_preview(self):
         if self.__preview_window is None or self.__preview_window.is_closed():
@@ -67,10 +60,8 @@ class BabblePipeline:
         self.__enabled_listener.unregister()
         self.__processing_options_listener.unregister()
         self.__babble_loader_options_listener.unregister()
-        self.__filter_processing_options_listener.unregister()
 
         self.__media_pipe_pipeline.unregister_stream(self.__buffer)
-        self.__stream.unregister_stream(self.__babble_stream)
 
         self.__stream.close()
 
@@ -89,20 +80,6 @@ class BabblePipeline:
     def __update_processing_options(self, config_manager: ConfigManager):
         self.__processing_options.max_head_rotation_x = math.radians(config_manager.config.babble.max_head_rotation_x)
         self.__processing_options.max_head_rotation_y = math.radians(config_manager.config.babble.max_head_rotation_y)
-
-    def __register_change_filter_processing_options(self) -> ConfigUpdateListener:
-        watch_array: list[Callable[[Config], Any]] = [lambda config: config.babble.mincutoff,
-                                                      lambda config: config.babble.beta,
-                                                      lambda config: config.babble.dcutoff]
-
-        return self.__config_manager.create_update_listener(self.__update_filter_processing_options, watch_array, True)
-
-    def __update_filter_processing_options(self, config_manager: ConfigManager):
-        self.__filter_processing_options.mincutoff = config_manager.config.babble.mincutoff
-        self.__filter_processing_options.beta = config_manager.config.babble.beta
-        self.__filter_processing_options.dcutoff = config_manager.config.babble.dcutoff
-
-        self.__babble_stream.recreate()
 
     def __register_change_enabled(self) -> ConfigUpdateListener:
         watch_array: list[Callable[[Config], Any]] = [lambda config: config.babble.enabled]

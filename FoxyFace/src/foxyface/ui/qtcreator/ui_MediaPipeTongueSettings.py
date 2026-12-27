@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'MediaPipeTongueSettings.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.11.1
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -15,10 +15,10 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
-    QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QPushButton, QSizePolicy, QSpacerItem, QSpinBox,
-    QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
+    QHBoxLayout, QLabel, QMainWindow, QPushButton,
+    QSizePolicy, QSpacerItem, QSpinBox, QVBoxLayout,
+    QWidget)
 
 class Ui_MediaPipeTongueSettings(object):
     def setupUi(self, MediaPipeTongueSettings):
@@ -181,52 +181,6 @@ class Ui_MediaPipeTongueSettings(object):
 
         self.verticalLayout_2.addWidget(self.error_message_lb)
 
-        self.verticalSpacer_4 = QSpacerItem(0, 20, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-
-        self.verticalLayout_2.addItem(self.verticalSpacer_4)
-
-        self.filter_settings_zone_lb = QLabel(self.centralwidget)
-        self.filter_settings_zone_lb.setObjectName(u"filter_settings_zone_lb")
-        self.filter_settings_zone_lb.setFont(font)
-        self.filter_settings_zone_lb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        self.verticalLayout_2.addWidget(self.filter_settings_zone_lb)
-
-        self.line_4 = QFrame(self.centralwidget)
-        self.line_4.setObjectName(u"line_4")
-        self.line_4.setFrameShape(QFrame.Shape.HLine)
-        self.line_4.setFrameShadow(QFrame.Shadow.Sunken)
-
-        self.verticalLayout_2.addWidget(self.line_4)
-
-        self.mincutoff_lb = QLabel(self.centralwidget)
-        self.mincutoff_lb.setObjectName(u"mincutoff_lb")
-
-        self.verticalLayout_2.addWidget(self.mincutoff_lb)
-
-        self.mincutoff_dsb = QDoubleSpinBox(self.centralwidget)
-        self.mincutoff_dsb.setObjectName(u"mincutoff_dsb")
-        self.mincutoff_dsb.setDecimals(6)
-        self.mincutoff_dsb.setMinimum(0.000001000000000)
-        self.mincutoff_dsb.setSingleStep(0.001000000000000)
-        self.mincutoff_dsb.setValue(1.000000000000000)
-
-        self.verticalLayout_2.addWidget(self.mincutoff_dsb)
-
-        self.beta_lb = QLabel(self.centralwidget)
-        self.beta_lb.setObjectName(u"beta_lb")
-
-        self.verticalLayout_2.addWidget(self.beta_lb)
-
-        self.beta_dsb = QDoubleSpinBox(self.centralwidget)
-        self.beta_dsb.setObjectName(u"beta_dsb")
-        self.beta_dsb.setDecimals(6)
-        self.beta_dsb.setMinimum(0.000001000000000)
-        self.beta_dsb.setSingleStep(0.001000000000000)
-        self.beta_dsb.setValue(0.000100000000000)
-
-        self.verticalLayout_2.addWidget(self.beta_dsb)
-
         self.verticalSpacer_3 = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
         self.verticalLayout_2.addItem(self.verticalSpacer_3)
@@ -277,9 +231,6 @@ class Ui_MediaPipeTongueSettings(object):
         self.gpu_id_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"GPU Device ID:", None))
         self.cpu_threads_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"CPU Threads:", None))
         self.error_message_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Error: ", None))
-        self.filter_settings_zone_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Filter Settings", None))
-        self.mincutoff_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Mincutoff:", None))
-        self.beta_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Beta:", None))
         self.full_reset_btn.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Full Reset", None))
         self.apply_and_save_btn.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Apply and Save", None))
     # retranslateUi

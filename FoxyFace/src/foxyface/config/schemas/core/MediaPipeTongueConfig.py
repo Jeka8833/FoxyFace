@@ -13,7 +13,3 @@ class MediaPipeTongueConfig:
     padding_x: int = 64
     padding_top: int = 64
     padding_bottom: int = 64
-
-    mincutoff: float = 1.0
-    beta: float = 0.001
-    dcutoff: float = 1.0
