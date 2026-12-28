@@ -138,12 +138,13 @@ def is_rotation(shape: G) -> bool:
     return any(shape in axes for axes in _ROTATION_AXES.values())
 
 
+def get_response_shapes(shape: G) -> tuple[G, ...]:
+    return next((axes for axes in _ROTATION_AXES.values() if shape in axes), (shape,))
+
+
 def get_response_owner(shape: G) -> G:
     """A rotation is filtered as a whole, so all its axes have one setting. It belongs to the first axis."""
-    for axes in _ROTATION_AXES.values():
-        if shape in axes:
-            return axes[0]
-    return shape
+    return get_response_shapes(shape)[0]
 
 
 def get_response_sources(parameter: P) -> tuple[G, ...]:

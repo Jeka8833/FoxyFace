@@ -19,7 +19,7 @@ from foxyface.ui.widgets.ResponseWidget import ResponseWidget, get_option
 
 
 class CalibrationWidget(QWidget):
-    response_copied: Signal = Signal()
+    copy_clicked: Signal = Signal()
 
     __recreate_source_list: Signal = Signal(object, int, object)
     __set_negative_sp: Signal = Signal(float)
@@ -59,20 +59,14 @@ class CalibrationWidget(QWidget):
         self.__ui.positive_sp.valueChanged.connect(self.__changed_positive)
         self.__ui.response_btn.toggled.connect(self.__toggle_response)
 
-        self.update_value(True, None, None, None)
+        self.update_value(True, None, None)
 
-    def update_value(self, update_labes: bool, input_value: float | None, calibrated_value: float | None,
-                     output_value: float | None):
-        """
-        Call from window event thread
+    def add_measurement(self, moment: float, calibrated_value: float, output_value: float):
+        if self.__response_widget is not None:
+            self.__response_widget.add_value(moment, calibrated_value, output_value)
 
-        Args:
-            calibrated_value: Before the filter and the curve
-            output_value: After them
-        """
-
-        if self.__response_widget is not None and self.__response_widget.isVisible():
-            self.__response_widget.add_value(calibrated_value, output_value)
+    def update_value(self, update_labes: bool, input_value: float | None, output_value: float | None):
+        """Call from window event thread"""
 
         neg_pb_val = 0
         pos_pb_val = 0
@@ -229,11 +223,17 @@ class CalibrationWidget(QWidget):
         if is_open and self.__response_widget is None:
             self.__response_widget = ResponseWidget(self.__blendshape, self.__config_manager)
             self.__response_widget.changed.connect(self.__update_response_button)
-            self.__response_widget.others_changed.connect(self.response_copied)
+            self.__response_widget.copy_clicked.connect(self.copy_clicked)
             layout = self.__ui.verticalLayout
             layout.insertWidget(layout.indexOf(self.__ui.line), self.__response_widget)
         if self.__response_widget is not None:
             self.__response_widget.setVisible(is_open)
+        self.__update_bars()
+
+    def __update_bars(self):
+        is_visible = not self.__ui.response_btn.isHidden() and not self.__ui.response_btn.isChecked()
+        self.__ui.negative_part_pb.setVisible(is_visible and self.__blendshape.value.has_center)
+        self.__ui.positive_part_pb.setVisible(is_visible)
 
     def __update_response_button(self):
         owner = RouterFrameEncoder.get_response_owner(self.__blendshape)
@@ -273,8 +273,7 @@ class CalibrationWidget(QWidget):
             self.__ui.response_btn.setChecked(False)
         self.__ui.response_btn.setVisible(is_enabled)
         self.__ui.output_lb.setVisible(is_enabled)
-        self.__ui.negative_part_pb.setVisible(is_enabled and self.__blendshape.value.has_center)
-        self.__ui.positive_part_pb.setVisible(is_enabled)
+        self.__update_bars()
 
     @staticmethod
     def __wheel_event(event):

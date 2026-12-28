@@ -243,14 +243,6 @@ class MainWindow(FoxyWindow):
         except Exception:
             _logger.warning("Failed to open processing settings", exc_info=True, stack_info=True)
 
-    def __show_processing_settings(self):
-        """Unlike the button of the main window, it does not close the window."""
-        if self.__calibration_window is None or self.__calibration_window.is_closed.is_set():
-            self.__open_processing_settings()
-        else:
-            self.__calibration_window.showNormal()
-            self.__calibration_window.activateWindow()
-
     def __open_auto_run_settings(self):
         try:
             if self.__auto_run_settings_window is None or self.__auto_run_settings_window.is_closed.is_set():
@@ -268,8 +260,7 @@ class MainWindow(FoxyWindow):
             if self.__router_window is None or self.__router_window.is_closed.is_set():
                 self.__router_window = RouterWindow(
                     self.__config_manager,
-                    self.__router_pipeline,
-                    self.__show_processing_settings
+                    self.__router_pipeline
                 )
             else:
                 self.__router_window.close_event.emit()

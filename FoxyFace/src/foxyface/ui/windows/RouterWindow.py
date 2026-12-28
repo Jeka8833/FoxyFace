@@ -1,5 +1,4 @@
 import logging
-from typing import Callable
 
 import blendshape_router as br
 from PySide6.QtCore import QTimer, Qt
@@ -7,10 +6,8 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLab
                                QSpinBox, QVBoxLayout, QWidget)
 
 from foxyface.config.ConfigManager import ConfigManager
-from foxyface.config.schemas.core.RouterConfig import SmoothingLevel
 from foxyface.pipline.RouterPipeline import (TARGET_NAMES, VRCFT_TARGETS, RouterPipeline, RouterTarget,
                                               RouterTargetState, RouterTargetStatus, get_program_name)
-from foxyface.stream.postprocessing.calibration.ResponseOption import FilterType
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.widgets.ProgramCard import Card, ProgramCard
 from foxyface.ui.windows.OutputCheckWindow import OutputCheckWindow
@@ -30,8 +27,7 @@ _COLORS: dict[RouterTargetState, str | None] = {
 class RouterWindow(FoxyWindow):
     """The Output window. A beginner only reads it, everything else is one click deeper."""
 
-    def __init__(self, config_manager: ConfigManager, router_pipeline: RouterPipeline,
-                 open_calibration: Callable[[], None]):
+    def __init__(self, config_manager: ConfigManager, router_pipeline: RouterPipeline):
         super().__init__()
 
         self.__config_manager = config_manager
@@ -66,7 +62,6 @@ class RouterWindow(FoxyWindow):
                                                self.__create_ifacialmocap_settings()))
         layout.addWidget(self.__create_program(RouterTarget.LIVELINK, "livelink", "Check",
                                                self.__create_livelink_settings()))
-        layout.addWidget(self.__create_smoothing(open_calibration))
         layout.addStretch(1)
 
         details_btn = QPushButton("Details for a Bug Report")
@@ -168,31 +163,6 @@ class RouterWindow(FoxyWindow):
         form.addRow("Subject name:", self.__create_option_edit("livelink_subject"))
         return widget
 
-    def __create_smoothing(self, open_calibration: Callable[[], None]) -> QWidget:
-        smoothing_cb = QComboBox()
-        for level in SmoothingLevel:
-            smoothing_cb.addItem(level.value, level)
-        smoothing_cb.setCurrentIndex(smoothing_cb.findData(self.__config_manager.config.router.smoothing))
-        smoothing_cb.currentIndexChanged.connect(
-            lambda: self.__set_option("smoothing", SmoothingLevel(smoothing_cb.currentData())))
-
-        self.__smoothing_lb = QLabel()
-        self.__smoothing_lb.setWordWrap(True)
-        fine_tuning_btn = QPushButton("Fine Tuning")
-        fine_tuning_btn.setToolTip("Own filter and curve for every part of the face, in Manual Calibration")
-        fine_tuning_btn.clicked.connect(open_calibration)
-
-        name_lb = QLabel("Smoothing")
-        name_lb.setStyleSheet("font-weight: bold")
-
-        card = Card()
-        layout = QHBoxLayout(card)
-        layout.addWidget(name_lb)
-        layout.addWidget(smoothing_cb)
-        layout.addWidget(self.__smoothing_lb, 1)
-        layout.addWidget(fine_tuning_btn)
-        return card
-
     @staticmethod
     def __create_form() -> tuple[QWidget, QFormLayout]:
         widget = QWidget()
@@ -234,15 +204,6 @@ class RouterWindow(FoxyWindow):
             for target, card in self.__cards.items():
                 status = statuses[target]
                 card.set_status(status.text, _COLORS[status.state], status.state is RouterTargetState.ACTIVE)
-
-            config = self.__config_manager.config
-            own_filters = sum(option.filter is not FilterType.COMMON for option in config.processing.response.values())
-            if own_filters:
-                self.__smoothing_lb.setText(f"Blendshapes with an own filter: {own_filters}")
-            elif config.router.smoothing == SmoothingLevel.OFF:
-                self.__smoothing_lb.setText("Turn it on if the face trembles")
-            else:
-                self.__smoothing_lb.setText("Less trembling, a little more delay")
         except br.RouterErrorException as e:  # A program can be closed at any moment
             _logger.info(f"Failed to refresh the output window: {e.error.message}")
         except Exception:

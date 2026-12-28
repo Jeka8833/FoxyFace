@@ -1,8 +1,6 @@
-from dataclasses import replace
-
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QMenu, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+                               QWidget)
 
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.core.enums.GeneralBlendShapeEnumConfig import GeneralBlendShapeEnumConfig
@@ -11,6 +9,8 @@ from foxyface.stream.postprocessing.calibration.ResponseOption import FilterType
 from foxyface.stream.router import RouterFrameEncoder
 from foxyface.ui.widgets.CurveEditor import CurveEditor
 from foxyface.ui.widgets.SignalPlot import SignalPlot
+
+_FIELD_WIDTH: int = 150
 
 _CUSTOM: str = "Custom"
 _CURVES: dict[str, list[list[float]]] = {  # For values from 0 to 1
@@ -22,11 +22,17 @@ _CURVES: dict[str, list[list[float]]] = {  # For values from 0 to 1
     "Switch": [[0.0, 0.0], [0.45, 0.0], [0.55, 1.0], [1.0, 1.0]],
     "Inverted": [[0.0, 1.0], [1.0, 0.0]],
 }
+_FILTER_NAMES: dict[FilterType, str] = {
+    FilterType.COMMON: "Global Smoothing",
+    FilterType.OFF: "Off",
+    FilterType.NOISE: "Noise Filter",
+    FilterType.ONE_EURO: "One Euro",
+}
 _FILTER_HINTS: dict[FilterType, str] = {
-    FilterType.COMMON: "The smoothing from the Output window",
+    FilterType.COMMON: "Now: {smoothing}. Set it at the bottom",
     FilterType.OFF: "No delay, but all trembling stays",
-    FilterType.NOISE: "Removes small trembling, a blink stays fast",
-    FilterType.ONE_EURO: "Smooths slow movements more than fast ones",
+    FilterType.NOISE: "Cuts trembling, keeps blinks fast",
+    FilterType.ONE_EURO: "Smooths slow movements",
 }
 
 
@@ -35,7 +41,7 @@ def get_option(config_manager: ConfigManager, shape: GeneralBlendShapeEnum) -> R
                                                          ResponseOption())
 
 
-def _set_options(config_manager: ConfigManager, options: dict[GeneralBlendShapeEnum, ResponseOption]):
+def set_options(config_manager: ConfigManager, options: dict[GeneralBlendShapeEnum, ResponseOption]):
     processing = config_manager.config.processing
     changed = {GeneralBlendShapeEnumConfig.from_original(shape): option for shape, option in options.items()}
     default = ResponseOption()
@@ -56,7 +62,7 @@ def _get_curves(minimum: float) -> dict[str, list[list[float]]]:
 class ResponseWidget(QWidget):
     """Edits the filter and the curve of a blend shape. Everything is applied at once."""
     changed = Signal()
-    others_changed = Signal()  # The settings were copied to other blend shapes
+    copy_clicked = Signal()
 
     def __init__(self, shape: GeneralBlendShapeEnum, config_manager: ConfigManager):
         super().__init__()
@@ -82,37 +88,39 @@ class ResponseWidget(QWidget):
         self.__filter_cb = QComboBox()
         for filter_type in FilterType:
             if filter_type is not FilterType.NOISE or not self.__is_rotation:
-                self.__filter_cb.addItem(filter_type.value, filter_type)
+                self.__filter_cb.addItem(_FILTER_NAMES[filter_type], filter_type)
         self.__filter_cb.wheelEvent = self.__wheel_event
         self.__filter_cb.currentIndexChanged.connect(self.__save)
 
-        self.__threshold_sp = self.__create_spin_box(
-            0.001, 1.0, 0.005, "Movements smaller than this are trembling.\n"
-                               "Hold your face still: 1.5 to 2 times the height of the gray line is a good value")
-        self.__min_cutoff_sp = self.__create_spin_box(
-            0.001, 100.0, 0.1, "In Hz. Smaller: less trembling when the face does not move, but more delay")
-        self.__beta_sp = self.__create_spin_box(0.0, 100.0, 0.1, "Larger: less delay in fast movements")
-        self.__derivative_cutoff_sp = self.__create_spin_box(
-            0.001, 100.0, 0.1, "In Hz. How fast the filter notices that a movement has begun")
-        self.__gain_sp = self.__create_spin_box(0.0, 10.0, 0.1, "Multiplies the angle. 1: as it is")
+        self.__threshold_sp = self.__create_spin_box(0.001, 1.0, 0.005)
+        self.__min_cutoff_sp = self.__create_spin_box(0.001, 100.0, 0.1, " Hz")
+        self.__beta_sp = self.__create_spin_box(0.0, 100.0, 0.1)
+        self.__derivative_cutoff_sp = self.__create_spin_box(0.001, 100.0, 0.1, " Hz")
+        self.__gain_sp = self.__create_spin_box(0.0, 10.0, 0.1)
 
         self.__hint_lb = QLabel()
-        self.__form = QFormLayout()
-        self.__form.addRow("Filter:", self.__filter_cb)
-        self.__form.addRow("", self.__hint_lb)
-        self.__form.addRow("Threshold:", self.__threshold_sp)
-        self.__form.addRow("Minimum cutoff:", self.__min_cutoff_sp)
-        self.__form.addRow("Beta:", self.__beta_sp)
-        self.__form.addRow("Derivative cutoff:", self.__derivative_cutoff_sp)
-        self.__form.addRow("Sensitivity:", self.__gain_sp)
-        self.__form.setRowVisible(self.__gain_sp, self.__is_rotation)
+        self.__form = QFormLayout(verticalSpacing=6)
+        self.__add_row("Filter:", self.__filter_cb, self.__hint_lb)
+        self.__threshold_row = self.__add_row(
+            "Threshold:", self.__threshold_sp, QLabel("Smaller movements are trembling"),
+            "Hold your face still: 1.5 to 2 times the height of the gray line is a good value")
+        self.__one_euro_rows = (
+            self.__add_row("Minimum cutoff:", self.__min_cutoff_sp, QLabel("Smaller: smoother, but slower"),
+                           "Smaller: less trembling when the face does not move, but more delay"),
+            self.__add_row("Beta:", self.__beta_sp, QLabel("Larger: fast moves lag less"),
+                           "Larger: less delay in fast movements"),
+            self.__add_row("Derivative cutoff:", self.__derivative_cutoff_sp, QLabel("Larger: reacts sooner"),
+                           "Larger: the filter notices sooner that a movement has begun"))
+        gain_row = self.__add_row("Sensitivity:", self.__gain_sp, QLabel("Multiplies the angle"), "1: the angle as it is")
+        self.__form.setRowVisible(gain_row, self.__is_rotation)
 
-        self.__plot = SignalPlot()
+        self.__plot = SignalPlot(self.__shape.value.min_value, self.__shape.value.max_value)
 
         reset_btn = QPushButton("Reset")
         reset_btn.clicked.connect(self.__reset)
-        copy_btn = QPushButton("Copy")
-        copy_btn.setMenu(self.__create_copy_menu(copy_btn))
+        copy_btn = QPushButton("Copy to...")
+        copy_btn.setToolTip("Select the blendshapes that get the same settings")
+        copy_btn.clicked.connect(self.copy_clicked)
         buttons = QHBoxLayout()
         buttons.addWidget(reset_btn)
         buttons.addWidget(copy_btn)
@@ -136,30 +144,34 @@ class ResponseWidget(QWidget):
         header = QHBoxLayout()
         header.addWidget(QLabel("Curve:"))
         header.addWidget(self.__curve_cb, 1)
+        help_lb = QLabel("Drag a point to move it, double click to add, right click to remove", wordWrap=True)
+        help_lb.setFixedWidth(self.__editor.sizeHint().width())
 
         layout = QVBoxLayout()
         layout.addLayout(header)
         layout.addWidget(self.__editor)
+        layout.addWidget(help_lb)
         layout.addStretch(1)
         return layout
 
-    def __create_spin_box(self, minimum: float, maximum: float, step: float, tool_tip: str) -> QDoubleSpinBox:
-        spin_box = QDoubleSpinBox(decimals=3, minimum=minimum, maximum=maximum, singleStep=step, toolTip=tool_tip)
+    def __add_row(self, name: str, field: QWidget, hint_lb: QLabel, tool_tip: str = "") -> QWidget:
+        field.setFixedWidth(_FIELD_WIDTH)
+
+        row = QWidget(toolTip=tool_tip)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        layout.addWidget(field)
+        layout.addWidget(hint_lb, 1)
+        self.__form.addRow(name, row)
+        return row
+
+    def __create_spin_box(self, minimum: float, maximum: float, step: float, suffix: str = "") -> QDoubleSpinBox:
+        spin_box = QDoubleSpinBox(decimals=3, minimum=minimum, maximum=maximum, singleStep=step, suffix=suffix)
         spin_box.setKeyboardTracking(False)
         spin_box.wheelEvent = self.__wheel_event
         spin_box.valueChanged.connect(self.__save)
         return spin_box
-
-    def __create_copy_menu(self, parent: QWidget) -> QMenu:
-        menu = QMenu(parent)
-        name = self.__shape.name
-        other = name.replace("Left", "Right") if "Left" in name else name.replace("Right", "Left")
-        if other != name:
-            menu.addAction(f"Filter and Curve to {other}" if not self.__is_rotation else f"Everything to {other}",
-                           lambda: self.__copy_to_other(GeneralBlendShapeEnum[other]))
-        menu.addAction("Filter to All Rotations" if self.__is_rotation else "Filter to All Blendshapes",
-                       self.__copy_filter_to_all)
-        return menu
 
     # ==== For the window ====
 
@@ -181,21 +193,20 @@ class ResponseWidget(QWidget):
             self.__updating = False
         self.__refresh_state()
 
-    def add_value(self, before: float | None, after: float | None):
-        if before is None or after is None:
-            return
-        self.__plot.add(before, after)
+    def add_value(self, moment: float, input_value: float, output_value: float):
+        self.__plot.add(moment, input_value, output_value)
         if not self.__is_rotation:
-            self.__editor.set_live((before, after))
+            self.__editor.set_live((input_value, output_value))
 
     # ==== Changes ====
 
     def __refresh_state(self):
         filter_type = FilterType(self.__filter_cb.currentData())
-        self.__hint_lb.setText(_FILTER_HINTS[filter_type])
-        self.__form.setRowVisible(self.__threshold_sp, filter_type is FilterType.NOISE)
-        for spin_box in (self.__min_cutoff_sp, self.__beta_sp, self.__derivative_cutoff_sp):
-            self.__form.setRowVisible(spin_box, filter_type is FilterType.ONE_EURO)
+        self.__hint_lb.setText(_FILTER_HINTS[filter_type].format(
+            smoothing=self.__config_manager.config.router.smoothing))
+        self.__form.setRowVisible(self.__threshold_row, filter_type is FilterType.NOISE)
+        for row in self.__one_euro_rows:
+            self.__form.setRowVisible(row, filter_type is FilterType.ONE_EURO)
 
         if not self.__is_rotation:
             points = self.__editor.get_points()
@@ -207,7 +218,7 @@ class ResponseWidget(QWidget):
     def __save(self):
         if self.__updating:
             return
-        _set_options(self.__config_manager, {self.__shape: ResponseOption(
+        set_options(self.__config_manager, {self.__shape: ResponseOption(
             filter=FilterType(self.__filter_cb.currentData()),
             noise_threshold=self.__threshold_sp.value(),
             min_cutoff=self.__min_cutoff_sp.value(),
@@ -224,22 +235,9 @@ class ResponseWidget(QWidget):
             self.__save()
 
     def __reset(self):
-        _set_options(self.__config_manager, {self.__shape: ResponseOption()})
+        set_options(self.__config_manager, {self.__shape: ResponseOption()})
         self.reload()
         self.changed.emit()
-
-    def __copy_to_other(self, other: GeneralBlendShapeEnum):
-        _set_options(self.__config_manager, {other: replace(get_option(self.__config_manager, self.__shape))})
-        self.others_changed.emit()
-
-    def __copy_filter_to_all(self):
-        source = get_option(self.__config_manager, self.__shape)
-        owners = {RouterFrameEncoder.get_response_owner(shape) for shape in GeneralBlendShapeEnum}
-        _set_options(self.__config_manager, {
-            shape: replace(source, curve=option.curve, gain=option.gain)
-            for shape, option in ((shape, get_option(self.__config_manager, shape)) for shape in owners)
-            if RouterFrameEncoder.is_rotation(shape) == self.__is_rotation})
-        self.others_changed.emit()
 
     @staticmethod
     def __wheel_event(event):
