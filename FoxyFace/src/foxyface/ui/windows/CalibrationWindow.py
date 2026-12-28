@@ -9,6 +9,7 @@ from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.core.MediaPipeConfig import MediaPipeConfig
 from foxyface.config.schemas.core.ProcessingConfig import ProcessingConfig
 from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
+from foxyface.stream.postprocessing.BlendShapeCache import BlendShapeCache
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.router.ResponsePreview import ResponsePreview
 from foxyface.ui.FoxyWindow import FoxyWindow
@@ -73,6 +74,7 @@ class CalibrationWindow(FoxyWindow):
         self.__config_manager = config_manager
         self.__processing_pipeline = processing_pipeline
         self.__response_preview = ResponsePreview()
+        self.__calibrated_cache = BlendShapeCache(ttl=1.0)
 
         self.__ui = Ui_CalibrationWindow()
         self.__ui.setupUi(self)
@@ -159,9 +161,14 @@ class CalibrationWindow(FoxyWindow):
                 calibrated_blendshapes = {}
                 output_blendshapes = {}
                 try:
-                    frame = self.__processing_pipeline.ui_stream_output.poll(timeout=1.0)
-                    calibrated_blendshapes = frame.blend_shapes
-                    output_blendshapes = self.__response_preview.calculate(frame, self.__config_manager.config)
+                    frames = self.__processing_pipeline.ui_stream_output.flush(timeout=1.0)
+                    for frame in frames:
+                        self.__calibrated_cache.put(frame)
+                    calibrated_blendshapes = self.__calibrated_cache.get()
+
+                    outputs = self.__response_preview.calculate(frames, self.__config_manager.config)
+                    output_blendshapes = {shape: outputs[shape] for shape in calibrated_blendshapes if
+                                          shape in outputs}
                 except TimeoutError:
                     pass
 

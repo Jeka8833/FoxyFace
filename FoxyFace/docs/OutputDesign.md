@@ -88,6 +88,21 @@ State, counters and the library log, and one button that copies everything.
 5. **The head position** is sent to iFacialMocap and MeowFace only after calibration: before that it is a coordinate
    in the camera image, not an offset.
 
+## The way of a frame
+
+MediaPipe, MediaPipe Tongue and Babble work with their own speed. Each of them gives a frame only with its own new
+values, and this frame goes alone through the mixer, the calibration and into the router:
+
+1. **One measurement goes through its filter once.** Frames wait in a queue, they are not merged, and old values are not
+   added to a new frame. The library itself keeps the last value of every parameter.
+2. **One parameter has one tracker.** Many parameters come from several trackers. The mixer takes only the selected one,
+   the values of the others do not reach the router.
+3. **No data is not 0.** A parameter that no tracker gives is not sent to the router. If a tracker has stopped and the
+   others work, its parameters are cleared after 1 second. If all of them stop, the last face stays.
+4. **The time only grows**, the library needs it for all sources together. A frame has the time of its image. MediaPipe
+   Tongue and Babble finish after MediaPipe, sometimes after its next frame. Such a late frame gets the last time plus
+   the real time that has passed, so One Euro sees correct steps between the values.
+
 ## What is used from the library
 
 | Feature | Where |
@@ -112,7 +127,9 @@ addresses (FoxyFace does not need them).
 | `config/schemas/core/RouterConfig.py` | settings. The VRCFT address stays in `SocketConfig`, no migration is needed |
 | `stream/postprocessing/calibration/ResponseOption.py` | the filter and the curve of one parameter, in `ProcessingConfig.response` |
 | `config/AvatarConfigManager.py` | avatar files in `configs/vrchat` |
-| `stream/router/RouterFrameEncoder.py` | turns a FoxyFace frame into library parameters |
+| `stream/postprocessing/BlendShapeTimeline.py` | the time of frames, drops the ones older than 1 second |
+| `stream/router/RouterFrameEncoder.py` | turns a frame of one tracker into library parameters |
+| `stream/router/RouterInput.py` | gives the frames to the router or to the preview, clears lost parameters |
 | `stream/router/RouterChain.py` | turns the filters and curves of the settings into chains of the library |
 | `stream/router/ResponsePreview.py` | the same chains for the preview |
 | `stream/router/LocalPorts.py` | who listens on UDP on this computer |

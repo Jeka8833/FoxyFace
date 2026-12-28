@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import Any, Callable
 
 from foxyface.config.ConfigManager import ConfigManager
@@ -7,12 +8,13 @@ from foxyface.pipline.BabblePipeline import BabblePipeline
 from foxyface.pipline.MediaPipePipeline import MediaPipePipeline
 from foxyface.pipline.MediaPipeTonguePipeline import MediaPipeTonguePipeline
 from foxyface.stream.core.StreamReadOnly import StreamReadOnly
-from foxyface.stream.core.components.BlendshapeMigrationBufferStream import BlendshapeMigrationBufferStream
+from foxyface.stream.core.components.BufferStream import BufferStream
 from foxyface.stream.core.components.SingleReadStreamSplitter import SingleReadStreamSplitter
 from foxyface.stream.core.components.WriteCpsCounter import WriteCpsCounter
 from foxyface.stream.mediapipe.face.MediaPipeProcessing import MediaPipeProcessing
 from foxyface.stream.mediapipe.tongue.MediaPipeTongueProcess import Status
 from foxyface.stream.postprocessing.BlendShapeTimedBuffer import BlendShapeTimedBuffer
+from foxyface.stream.postprocessing.BlendShapeTimeline import BlendShapeTimeline
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.postprocessing.ValidateGeneralBlendShapes import ValidateGeneralBlendShapes
 from foxyface.stream.postprocessing.calibration.CalibrateProcessing import CalibrateProcessing
@@ -21,6 +23,8 @@ from foxyface.stream.postprocessing.frames.BlendShapesFrame import BlendShapesFr
 from foxyface.stream.postprocessing.mixer.MixerFilterStream import MixerFilterStream
 from foxyface.stream.postprocessing.mixer.MixerRoute import MixerRoute
 from foxyface.stream.ui.BlendShapesFrameLatency import BlendShapesFrameLatency
+
+_BUFFER_LENGTH: int = 256
 
 
 class ProcessingPipeline:
@@ -31,7 +35,7 @@ class ProcessingPipeline:
         self.__media_pipe_tongue_pipeline = media_pipe_tongue_pipeline
         self.__babble_pipeline = babble_pipeline
 
-        self.__buffer = BlendshapeMigrationBufferStream()
+        self.__buffer = BufferStream[BlendShapesFrame[Enum]](_BUFFER_LENGTH)
 
         # ==== MediaPipe Block ====
         self.__media_pipe_fps_counter = WriteCpsCounter()
@@ -80,8 +84,9 @@ class ProcessingPipeline:
 
         processing_line = CalibrateProcessing(self.__stream_without_calibration_second, self.__calibration_options)
         processing_line = ValidateGeneralBlendShapes(processing_line)
-        processing_line = BlendShapeTimedBuffer(processing_line, ttl=1.0)
-        self.__stream_output = SingleReadStreamSplitter(processing_line)
+        processing_line = BlendShapeTimeline(processing_line, ttl=1.0)
+        self.__ui_stream_output = BufferStream[BlendShapesFrame[GeneralBlendShapeEnum]](_BUFFER_LENGTH)
+        self.__stream_output = SingleReadStreamSplitter(processing_line, self.__ui_stream_output)
 
     @property
     def ui_stream_input(self) -> StreamReadOnly[BlendShapesFrame[GeneralBlendShapeEnum]]:
@@ -96,8 +101,8 @@ class ProcessingPipeline:
         return self.__stream_output
 
     @property
-    def ui_stream_output(self) -> StreamReadOnly[BlendShapesFrame[GeneralBlendShapeEnum]]:
-        return self.__stream_output.get_slave_stream()
+    def ui_stream_output(self) -> BufferStream[BlendShapesFrame[GeneralBlendShapeEnum]]:
+        return self.__ui_stream_output
 
     @property
     def media_pipe_fps(self) -> float:

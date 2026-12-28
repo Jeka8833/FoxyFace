@@ -1,5 +1,4 @@
 import math
-from dataclasses import dataclass
 
 from blendshape_router import Parameter as P, gaze_to_quaternion
 from scipy.spatial.transform import Rotation
@@ -89,7 +88,6 @@ _GAZES: dict[P, tuple[G, G]] = {
 # In the order of the "zxy" Euler angles of MediaPipeProcessing, where 1.0 is 90 degrees
 _HEAD: tuple[G, G, G] = (G.HeadRoll, G.HeadPitch, G.HeadYaw)
 
-# The order of numbers in a frame
 NUMBERS: tuple[P, ...] = (*(target for targets in _SHAPES.values() for target in targets),
                           *_SLANTS.values(), *_PUFFS.values())
 ROTATIONS: tuple[P, ...] = (*_GAZES, P.HEAD_ROTATION)
@@ -107,41 +105,34 @@ _RESPONSE_SOURCES: dict[P, tuple[G, ...]] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class RouterFrame:
-    numbers: list[float]
-    # None: no data
-    rotations: dict[P, list[float] | None]
-
-
-def encode(shapes: dict[G, float], with_slant: bool) -> RouterFrame:
+def encode(shapes: dict[G, float], with_slant: bool) -> dict[P, list[float]]:
     """
     Args:
-        shapes: The face. A number that is absent becomes 0, a rotation that is absent becomes None.
+        shapes: One measurement of a tracker. Only the parameters that it gives are in the result.
         with_slant: VRCFaceTracking makes a smile from two parameters: 80% pull and 20% slant. Other formats have only
             the pull, and the solver would imitate the slant with other parts of the mouth.
     """
-    numbers = [shapes.get(source, 0.0) for source, targets in _SHAPES.items() for _ in targets]
-    numbers += [shapes.get(source, 0.0) if with_slant else 0.0 for source in _SLANTS]
-    puff = shapes.get(G.CheekPuff, 0.0)
-    numbers += [shapes.get(source, puff) for source in _PUFFS]
+    values = {target: [shapes[source]] for source, targets in _SHAPES.items() if source in shapes
+              for target in targets}
+    values |= {target: [shapes[source] if with_slant else 0.0] for source, target in _SLANTS.items()
+               if source in shapes}
+    for source, target in _PUFFS.items():
+        puff = shapes.get(source, shapes.get(G.CheekPuff))
+        if puff is not None:
+            values[target] = [puff]
 
-    rotations: dict[P, list[float] | None] = {eye: _gaze(shapes.get(x), shapes.get(y))
-                                              for eye, (x, y) in _GAZES.items()}
-    rotations[P.HEAD_ROTATION] = _head([shapes.get(angle) for angle in _HEAD])
+    for eye, (x, y) in _GAZES.items():
+        if x in shapes and y in shapes:
+            values[eye] = _gaze(shapes[x], shapes[y])
+    if shapes.keys() >= set(_HEAD):
+        values[P.HEAD_ROTATION] = _head([shapes[angle] for angle in _HEAD])
 
-    return RouterFrame(numbers, rotations)
+    return values
 
 
 def get_parameters(shapes: set[G]) -> set[P]:
     """Parameters that these blend shapes give."""
-    result = {target for source, targets in _SHAPES.items() if source in shapes for target in targets}
-    result |= {target for source, target in _SLANTS.items() if source in shapes}
-    result |= {target for source, target in _PUFFS.items() if source in shapes or G.CheekPuff in shapes}
-    result |= {eye for eye, axes in _GAZES.items() if shapes.issuperset(axes)}
-    if shapes.issuperset(_HEAD):
-        result.add(P.HEAD_ROTATION)
-    return result
+    return set(encode(dict.fromkeys(shapes, 0.0), with_slant=False))
 
 
 def is_rotation(shape: G) -> bool:
@@ -162,14 +153,10 @@ def get_response_sources(parameter: P) -> tuple[G, ...]:
     return _RESPONSE_SOURCES[parameter]
 
 
-def _gaze(x: float | None, y: float | None) -> list[float] | None:
-    if x is None or y is None:
-        return None
+def _gaze(x: float, y: float) -> list[float]:
     rotation = gaze_to_quaternion(x, y)
     return [rotation.x, rotation.y, rotation.z, rotation.w]
 
 
-def _head(angles: list[float | None]) -> list[float] | None:
-    if None in angles:
-        return None
+def _head(angles: list[float]) -> list[float]:
     return Rotation.from_euler("zxy", [angle * math.pi / 2.0 for angle in angles]).as_quat().tolist()

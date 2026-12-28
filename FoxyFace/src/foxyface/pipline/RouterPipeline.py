@@ -17,6 +17,7 @@ from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.router import LocalPorts, RouterFrameEncoder
 from foxyface.stream.router.RouterChain import RouterChain
+from foxyface.stream.router.RouterInput import RouterInput
 
 _logger = logging.getLogger(__name__)
 
@@ -115,8 +116,7 @@ class _Session:
     """A router with its sources."""
     router: br.Router
     chain: RouterChain
-    numbers: int
-    rotations: dict[br.Parameter, int]
+    input: RouterInput
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +321,6 @@ class RouterPipeline:
     # ==== Submit thread ====
 
     def __submit_loop(self):
-        last_time = 0
         while not self.__close_event.is_set():
             try:
                 frame = self.__stream.poll(0.25)
@@ -332,9 +331,7 @@ class RouterPipeline:
                     self.__last_seen[shape] = frame.timestamp_ns
                 self.__last_frame_time = frame.timestamp_ns
 
-                # Trackers can finish out of order, but the time must grow. The clock of the library is perf_counter_ns
-                last_time = max(last_time + 1, frame.timestamp_ns)
-                self.__submit(self.__session, last_time, frame.blend_shapes)
+                self.__session.input.submit(frame, with_slant=self.__vrcft_active)
             except TimeoutError:
                 continue
             except InterruptedError:
@@ -349,23 +346,13 @@ class RouterPipeline:
                 self.__last_submit_error = str(e)
                 self.__close_event.wait(0.01)
 
-    def __submit(self, session: _Session, frame_time: int, shapes: dict[GeneralBlendShapeEnum, float]):
-        frame = RouterFrameEncoder.encode(shapes, with_slant=self.__vrcft_active)
-        session.router.submit_at(session.numbers, frame_time, frame.numbers)
-        for parameter, rotation in frame.rotations.items():
-            if rotation is None:
-                session.router.clear([parameter])
-            else:
-                session.router.submit_at(session.rotations[parameter], frame_time, rotation)
-
     # ==== Control thread ====
 
     def __create_session(self) -> _Session:
         router = br.Router()
         router.set_connection_filter(br.callback(self.__filter_connection))
         router.set_avatar_configurator(br.callback(self.__configure_avatar))
-        return _Session(router, RouterChain(router), router.add_source(list(RouterFrameEncoder.NUMBERS)),
-                        {parameter: router.add_source([parameter]) for parameter in RouterFrameEncoder.ROTATIONS})
+        return _Session(router, RouterChain(router), RouterInput(router))
 
     def __restart(self):
         old = self.__session

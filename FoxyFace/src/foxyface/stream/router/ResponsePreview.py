@@ -5,6 +5,7 @@ from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendSha
 from foxyface.stream.postprocessing.frames.BlendShapesFrame import BlendShapesFrame
 from foxyface.stream.router import RouterFrameEncoder
 from foxyface.stream.router.RouterChain import RouterChain
+from foxyface.stream.router.RouterInput import RouterInput
 
 _ADDRESS: str = "/avatar/parameters/"
 
@@ -53,25 +54,17 @@ class ResponsePreview:
             br.ConnectionConfig.defaults().with_mode(br.SolverMode.GRAPH))
         self.__places = {parameter.output: i for i, parameter in enumerate(self.__calculator.parameters())}
 
-        self.__numbers = self.__calculator.add_source(list(RouterFrameEncoder.NUMBERS))
-        self.__rotations = {parameter: self.__calculator.add_source([parameter])
-                            for parameter in RouterFrameEncoder.ROTATIONS}
         self.__chain = RouterChain(self.__calculator)
-        self.__last_time = 0
+        self.__input = RouterInput(self.__calculator)
+        self.__values: list[float] = [0.0] * len(self.__places)
 
-    def calculate(self, frame: BlendShapesFrame[GeneralBlendShapeEnum],
+    def calculate(self, frames: list[BlendShapesFrame[GeneralBlendShapeEnum]],
                   config: Config) -> dict[GeneralBlendShapeEnum, float]:
         self.__chain.update(config)
 
-        # The trackers can finish out of order, but the time must grow
-        self.__last_time = max(self.__last_time + 1, frame.timestamp_ns)
-        encoded = RouterFrameEncoder.encode(frame.blend_shapes, with_slant=False)
-        for parameter, rotation in encoded.rotations.items():
-            if rotation is None:
-                self.__calculator.clear([parameter])
-            else:
-                self.__calculator.calculate_at(self.__rotations[parameter], self.__last_time, rotation)
-        values = self.__calculator.calculate_at(self.__numbers, self.__last_time, encoded.numbers).values
+        for frame in frames:
+            result = self.__input.submit(frame, with_slant=False)
+            if result is not None:
+                self.__values = result.values
 
-        return {shape: values[self.__places[self.__outputs[shape]]] for shape in frame.blend_shapes
-                if shape in self.__outputs}
+        return {shape: self.__values[self.__places[output]] for shape, output in self.__outputs.items()}

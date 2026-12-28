@@ -5,7 +5,6 @@ from scipy.optimize import milp, LinearConstraint, Bounds
 from scipy.sparse import coo_matrix
 
 from foxyface.stream.core.StreamReadOnly import StreamReadOnly
-from foxyface.stream.core.components.BlendshapeMigrationBufferStream import BlendshapeMigrationBufferStream
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.postprocessing.frames.BlendShapesFrame import BlendShapesFrame
 from foxyface.stream.postprocessing.mixer import CollisionList
@@ -14,8 +13,8 @@ from foxyface.stream.postprocessing.mixer.MixerSelectionList import MixerSelecti
 
 
 class MixerFilterStream(StreamReadOnly[BlendShapesFrame[GeneralBlendShapeEnum]]):
-    def __init__(self, stream: BlendshapeMigrationBufferStream):
-        self.__stream: BlendshapeMigrationBufferStream = stream
+    def __init__(self, stream: StreamReadOnly[BlendShapesFrame[Enum]]):
+        self.__stream: StreamReadOnly[BlendShapesFrame[Enum]] = stream
 
         self.__blendshape_mapping: dict[GeneralBlendShapeEnum, Enum] = {}
         self.__current_routes: dict[GeneralBlendShapeEnum, MixerRoute] = {}
@@ -170,11 +169,11 @@ class MixerFilterStream(StreamReadOnly[BlendShapesFrame[GeneralBlendShapeEnum]])
     def poll(self, timeout: float | None = None) -> BlendShapesFrame[GeneralBlendShapeEnum]:
         result_blendshapes: dict[GeneralBlendShapeEnum, float] = {}
 
-        flushed_blendshapes = self.__stream.poll(timeout)
+        frame = self.__stream.poll(timeout)
 
         for general_blendshape, required_blendshape in self.__blendshape_mapping.items():
-            value = flushed_blendshapes.blend_shapes.get(required_blendshape)
+            value = frame.blend_shapes.get(required_blendshape)
             if value is not None:
                 result_blendshapes[general_blendshape] = float(value)
 
-        return BlendShapesFrame(result_blendshapes, flushed_blendshapes.timestamp_ns)
+        return BlendShapesFrame(result_blendshapes, frame.timestamp_ns)
