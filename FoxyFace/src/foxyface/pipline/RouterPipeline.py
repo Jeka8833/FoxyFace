@@ -148,8 +148,6 @@ def get_program_name(connection: br.ConnectionInfo) -> str:
 
 
 class RouterPipeline:
-    """Sends the face to all programs. The design is in docs/OutputDesign.md."""
-
     def __init__(self, config_manager: ConfigManager, avatar_config_manager: AvatarConfigManager,
                  processing_pipeline: ProcessingPipeline):
         self.__config_manager = config_manager
@@ -470,7 +468,8 @@ class RouterPipeline:
         error = self.__errors.get(br.Protocol.IFACIALMOCAP)
         if error is not None:
             return RouterTargetStatus(RouterTargetState.ERROR, error)
-        own = " or ".join(sorted(ip for ip in LocalPorts.get_own_addresses() if not ip.startswith(("127.", "169.254."))))
+        own = " or ".join(
+            sorted(ip for ip in LocalPorts.get_own_addresses() if not ip.startswith(("127.", "169.254."))))
         return RouterTargetStatus(RouterTargetState.WAITING,
                                   f"Enter the IP of this computer in the other program: {own}")
 
@@ -533,7 +532,8 @@ class RouterPipeline:
             self.__known[target] = _KnownAddress(key, connection_id, ip, port)
 
         if ports is None or not LocalPorts.is_this_computer(ip):
-            return RouterTargetStatus(RouterTargetState.ACTIVE, f"Sending to {ip}:{port}, the program does not confirm it")
+            return RouterTargetStatus(RouterTargetState.ACTIVE,
+                                      f"Sending to {ip}:{port}, the program does not confirm it")
         return RouterTargetStatus(RouterTargetState.ACTIVE, "Connected")
 
     def __disconnect(self, target: RouterTarget):

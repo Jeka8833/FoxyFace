@@ -93,8 +93,6 @@ NUMBERS: tuple[P, ...] = (*(target for targets in _SHAPES.values() for target in
 ROTATIONS: tuple[P, ...] = (*_GAZES, P.HEAD_ROTATION)
 ALL_PARAMETERS: frozenset[P] = frozenset((*NUMBERS, *ROTATIONS))
 
-
-# The first axis is the first one in the calibration window
 _ROTATION_AXES: dict[P, tuple[G, ...]] = {**_GAZES, P.HEAD_ROTATION: (G.HeadPitch, G.HeadRoll, G.HeadYaw)}
 
 _RESPONSE_SOURCES: dict[P, tuple[G, ...]] = {
