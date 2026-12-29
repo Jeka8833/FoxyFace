@@ -1,15 +1,40 @@
 import logging
+import sys
+from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QComboBox, QFileDialog
+from PySide6.QtCore import QFileInfo, QTimer, Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QFileDialog, QFileIconProvider, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton,
+                               QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from foxyface.autorun.RunStrategyEnum import RunStrategyEnum
+from foxyface.autorun import DesktopEntry, SteamApps
 from foxyface.autorun.SteamAutoRun import SteamAutoRun
 from foxyface.config.ConfigManager import ConfigManager
+from foxyface.config.schemas.core.AutoRunConfig import AutoRunAppConfig
 from foxyface.ui.FoxyWindow import FoxyWindow
-from foxyface.ui.qtcreator.ui_AutoRunSettings import Ui_AutoRunSettings
+from foxyface.ui.widgets.ProgramCard import Card
 
 _logger = logging.getLogger(__name__)
+
+_ICON_SIZE: int = 32
+_FILE_FILTER: str = ("Apps (*.exe *.lnk *.url *.bat *.cmd);;All files (*)" if sys.platform == "win32" else
+                     "All files (*)")
+_APPS_DIRECTORY: str = {"darwin": "/Applications", "linux": "/usr/share/applications"}.get(sys.platform, "")
+
+
+class _ElidedLabel(QLabel):
+    def __init__(self, text: str):
+        super().__init__(text, textFormat=Qt.TextFormat.PlainText)
+
+        self.__text = text
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def resizeEvent(self, event, /):
+        super().resizeEvent(event)
+
+        text = self.fontMetrics().elidedText(self.__text, Qt.TextElideMode.ElideMiddle, self.width())
+        self.setText(text)
+        self.setToolTip(self.__text if text != self.__text else "")
 
 
 class AutoRunSettingsWindow(FoxyWindow):
@@ -19,25 +44,57 @@ class AutoRunSettingsWindow(FoxyWindow):
         self.__config_manager = config_manager
         self.__steam_auto_run = steam_auto_run
 
-        self.__ui = Ui_AutoRunSettings()
-        self.__ui.setupUi(self)
+        self.__icon_provider = QFileIconProvider()
+        self.__error_labels: dict[AutoRunAppConfig, QLabel] = {}
 
-        self.__ui.save_btn.clicked.connect(self.__save)
-        self.__ui.force_run_btn.clicked.connect(self.__force_auto_run)
+        self.setWindowTitle("Start Apps Automatically")
+        self.resize(420, 360)
 
-        self.__ui.run_vrchat_strategy_cb.currentIndexChanged.connect(self.__auto_run_changed)
-        self.__ui.run_vrcft_strategy_cb.currentIndexChanged.connect(self.__auto_run_changed)
-        self.__ui.vrchat_file_path_le.textChanged.connect(self.__auto_run_changed)
-        self.__ui.vrcft_file_path_le.textChanged.connect(self.__auto_run_changed)
+        title_lb = QLabel("Start together with the FoxyFace app", wordWrap=True)
+        title_lb.setStyleSheet("font-size: 14pt")
+        header = QHBoxLayout()
+        header.addWidget(title_lb, 1)
+        header.addWidget(self.help_button, alignment=Qt.AlignmentFlag.AlignTop)
 
-        self.__ui.vrchat_file_path_select_btn.clicked.connect(self.__change_vrchat_path)
-        self.__ui.vrcft_file_path_select_btn.clicked.connect(self.__change_vrcft_path)
+        self.__hint_lb = QLabel(wordWrap=True)
 
-        self.__timer: QTimer = QTimer(self, interval=1000, timerType=Qt.TimerType.VeryCoarseTimer)
-        self.__timer.timeout.connect(self.__update_thread)
+        apps = QWidget()
+        apps_layout = QVBoxLayout(apps)
+        apps_layout.setContentsMargins(0, 0, 0, 0)
+        self.__cards_layout = QVBoxLayout()
+        self.__cards_layout.setSpacing(8)
+        apps_layout.addLayout(self.__cards_layout)
+        apps_layout.addStretch(1)
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(apps)
+
+        self.__add_menu = QMenu(self)
+        self.__add_menu.aboutToShow.connect(self.__fill_add_menu)
+        add_btn = QPushButton("Add App")
+        add_btn.setMenu(self.__add_menu)
+        self.__start_btn = QPushButton("Start Now")
+        self.__start_btn.clicked.connect(self.__steam_auto_run.run)
+        footer = QHBoxLayout()
+        footer.addWidget(add_btn)
+        footer.addStretch(1)
+        footer.addWidget(self.__start_btn)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+        layout.addLayout(header)
+        layout.addWidget(self.__hint_lb)
+        layout.addWidget(scroll, 1)
+        layout.addLayout(footer)
+        self.setCentralWidget(content)
+
+        self.__show_apps()
+
+        self.__timer = QTimer(self, interval=1000, timerType=Qt.TimerType.VeryCoarseTimer)
+        self.__timer.timeout.connect(self.__show_errors)
         self.__timer.start()
-
-        self.__set_default_values()
 
         self.show()
 
@@ -46,97 +103,102 @@ class AutoRunSettingsWindow(FoxyWindow):
 
         self.__timer.stop()
 
-    def __set_default_values(self):
-        self.__ui.vrchat_file_path_le.setText(self.__config_manager.config.auto_run.vrchat_path)
-        self.__ui.vrcft_file_path_le.setText(self.__config_manager.config.auto_run.vrcft_path)
+    def __show_apps(self):
+        while (item := self.__cards_layout.takeAt(0)) is not None:
+            item.widget().hide()
+            item.widget().deleteLater()
+        self.__error_labels.clear()
 
-        self.__ui.run_vrchat_strategy_cb.setCurrentIndex(
-            self.__get_run_strategy_index(self.__config_manager.config.auto_run.vrchat_strategy))
-        self.__ui.run_vrcft_strategy_cb.setCurrentIndex(
-            self.__get_run_strategy_index(self.__config_manager.config.auto_run.vrcft_strategy))
+        apps = self.__config_manager.config.auto_run.apps
+        for app in apps:
+            self.__cards_layout.addWidget(self.__create_card(app))
+        self.__show_errors()
 
-        self.__auto_run_changed()
-        self.__update_on_apply()
-        self.__update_thread()
+        self.__start_btn.setVisible(bool(apps))
+        self.__hint_lb.setText("These apps start every time you open the FoxyFace app." if apps else
+                               "Nothing is added yet. Press \"Add App\" and choose what to start.")
 
-    def __save(self):
-        try:
-            self.__config_manager.config.auto_run.vrchat_path = self.__ui.vrchat_file_path_le.text()
-            self.__config_manager.config.auto_run.vrcft_path = self.__ui.vrcft_file_path_le.text()
-            self.__config_manager.config.auto_run.vrchat_strategy = self.__get_run_strategy(
-                self.__ui.run_vrchat_strategy_cb)
-            self.__config_manager.config.auto_run.vrcft_strategy = self.__get_run_strategy(
-                self.__ui.run_vrcft_strategy_cb)
+    def __create_card(self, app: AutoRunAppConfig) -> Card:
+        icon_lb = QLabel()
+        icon_lb.setPixmap(self.__get_icon(app).pixmap(_ICON_SIZE, _ICON_SIZE))
+        icon_lb.setFixedSize(_ICON_SIZE, _ICON_SIZE)
 
-            self.__config_manager.write()
+        name_lb = _ElidedLabel(app.name)
+        name_lb.setStyleSheet("font-weight: bold")
+        source_lb = _ElidedLabel(self.__get_source(app))
+        error_lb = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        error_lb.setStyleSheet("color: #d03030")
+        self.__error_labels[app] = error_lb
 
-            self.__update_on_apply()
-        except Exception:
-            _logger.warning("Failed to save auto run settings", exc_info=True, stack_info=True)
+        remove_btn = QPushButton("Remove")
+        remove_btn.clicked.connect(lambda: self.__remove(app))
 
-    def __update_thread(self):
-        if self.__steam_auto_run.get_error_message_vrchat() is not None:
-            self.__ui.vrchat_auto_run_error_lb.setText(f"Error: {self.__steam_auto_run.get_error_message_vrchat()}")
-            self.__ui.vrchat_auto_run_error_lb.show()
-        else:
-            self.__ui.vrchat_auto_run_error_lb.hide()
+        text = QVBoxLayout()
+        for label in (name_lb, source_lb, error_lb):
+            text.addWidget(label)
 
-        if self.__steam_auto_run.get_error_message_vrcft() is not None:
-            self.__ui.vrcft_auto_run_error_lb.setText(f"Error: {self.__steam_auto_run.get_error_message_vrcft()}")
-            self.__ui.vrcft_auto_run_error_lb.show()
-        else:
-            self.__ui.vrcft_auto_run_error_lb.hide()
+        card = Card()
+        layout = QHBoxLayout(card)
+        layout.addWidget(icon_lb)
+        layout.addLayout(text, 1)
+        layout.addWidget(remove_btn)
+        return card
 
-    def __force_auto_run(self):
-        self.__steam_auto_run.run()
+    def __show_errors(self):
+        for app, label in self.__error_labels.items():
+            error = self.__steam_auto_run.get_error(app)
+            label.setText(error or "")
+            label.setVisible(error is not None)
 
-    def __change_vrchat_path(self):
-        filename, window_filter = QFileDialog.getOpenFileName(parent=self, caption='Open VRChat Application', dir='.',
-                                                              filter='*')
+    def __fill_add_menu(self):
+        self.__add_menu.clear()
 
-        if filename:
-            self.__ui.vrchat_file_path_le.setText(filename)
+        added = {app.steam_id for app in self.__config_manager.config.auto_run.apps}
+        for name, steam_id in SteamApps.PRESETS.items():
+            if steam_id in added:
+                continue
+            app = AutoRunAppConfig(name, steam_id=steam_id)
+            text = f"{name} (not installed)" if SteamApps.is_installed(steam_id) is False else name
+            self.__add_menu.addAction(self.__get_icon(app), text, lambda app=app: self.__add(app))
+        self.__add_menu.addSeparator()
+        self.__add_menu.addAction("Another App...", self.__add_file)
 
-    def __change_vrcft_path(self):
-        filename, window_filter = QFileDialog.getOpenFileName(parent=self, caption='Open VRCFT Application', dir='.',
-                                                              filter='*')
+    def __add_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose an App", _APPS_DIRECTORY, _FILE_FILTER)
+        if path:
+            name = DesktopEntry.read_value(Path(path), "Name") or Path(path).stem
+            self.__add(AutoRunAppConfig(name, path=path))
 
-        if filename:
-            self.__ui.vrcft_file_path_le.setText(filename)
+    def __add(self, app: AutoRunAppConfig):
+        apps = self.__config_manager.config.auto_run.apps
+        if app not in apps:
+            self.__save([*apps, app])
 
-    def __auto_run_changed(self):
-        vrchat_strategy = self.__get_run_strategy(self.__ui.run_vrchat_strategy_cb)
-        vrcft_strategy = self.__get_run_strategy(self.__ui.run_vrcft_strategy_cb)
+    def __remove(self, app: AutoRunAppConfig):
+        self.__save([item for item in self.__config_manager.config.auto_run.apps if item != app])
 
-        self.__ui.vrchat_file_path_widget.setVisible(vrchat_strategy == RunStrategyEnum.USING_PATH)
-        self.__ui.vrcft_file_path_widget.setVisible(vrcft_strategy == RunStrategyEnum.USING_PATH)
+    def __save(self, apps: list[AutoRunAppConfig]):
+        self.__config_manager.config.auto_run.apps = apps
+        self.__config_manager.write()
+        self.__show_apps()
 
-        vrchat_selected_path = self.__ui.vrchat_file_path_le.text()
-        vrcft_selected_path = self.__ui.vrcft_file_path_le.text()
+    def __get_icon(self, app: AutoRunAppConfig) -> QIcon:
+        path = SteamApps.get_icon_path(app.steam_id) if app.steam_id else None
+        if path is not None:
+            return QIcon(str(path))
 
-        self.__ui.vrchat_file_path_reset_widget.setVisible(bool(vrchat_selected_path))
-        self.__ui.vrcft_file_path_reset_widget.setVisible(bool(vrcft_selected_path))
+        icon = DesktopEntry.read_value(Path(app.path), "Icon")
+        if icon is not None:
+            return QIcon(icon) if Path(icon).is_absolute() else QIcon.fromTheme(icon, self.__get_file_icon(app))
+        return self.__get_file_icon(app)
 
-    def __update_on_apply(self):
-        vrchat_strategy = self.__get_run_strategy(self.__ui.run_vrchat_strategy_cb)
-        vrcft_strategy = self.__get_run_strategy(self.__ui.run_vrcft_strategy_cb)
-
-        self.__ui.force_run_btn.setVisible(
-            vrchat_strategy != RunStrategyEnum.DISABLED or vrcft_strategy != RunStrategyEnum.DISABLED)
+    def __get_file_icon(self, app: AutoRunAppConfig) -> QIcon:
+        if app.path:
+            return self.__icon_provider.icon(QFileInfo(app.path))
+        return self.__icon_provider.icon(QFileIconProvider.IconType.File)
 
     @staticmethod
-    def __get_run_strategy(combobox: QComboBox) -> RunStrategyEnum:
-        for item in RunStrategyEnum:
-            if AutoRunSettingsWindow.__get_run_strategy_index(item) == combobox.currentIndex():
-                return item
-
-        raise ValueError("Invalid run strategy index")
-
-    @staticmethod
-    def __get_run_strategy_index(run_strategy: RunStrategyEnum) -> int:
-        if run_strategy == RunStrategyEnum.USING_STEAM:
-            return 1
-        elif run_strategy == RunStrategyEnum.USING_PATH:
-            return 2
-        else:
-            return 0
+    def __get_source(app: AutoRunAppConfig) -> str:
+        if not app.steam_id:
+            return str(Path(app.path))
+        return "Steam, not installed" if SteamApps.is_installed(app.steam_id) is False else "Steam"

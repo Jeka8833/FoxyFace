@@ -112,7 +112,6 @@ def initialize_and_run(app, splash, close_handler):
             self.__router_pipeline.close()
             self.__auto_calibration_endpoint.close()
             self.__update_checker.close()
-            self.__steam_auto_run.close()
 
     with RunMainStream(splash):
         close_handler.try_close()

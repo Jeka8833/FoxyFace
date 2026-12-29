@@ -12,6 +12,5 @@ files = [
         "MainWindow.ui",
         "MediaPipeSettings.ui",
         "MediaPipeTongueSettings.ui",
-        "AutoRunSettings.ui",
         "starter.py",
     ]

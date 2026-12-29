@@ -5,7 +5,6 @@
         "CameraSettings.ui",
         "MediaPipeSettings.ui",
         "BabbleSettings.ui",
-        "AutoRunSettings.ui",
         "AutoCalibrationWindow.ui",
         "CalibrationSettings.ui",
         "CalibrationSettingsItem.ui",

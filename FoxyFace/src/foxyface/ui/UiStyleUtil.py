@@ -28,11 +28,11 @@ def __get_style_sheet() -> str:
         QCheckBox::indicator {{
             width: {size}px;
             height: {size}px;
-            border: {_BORDER}px solid palette(window-text);
+            border: {_BORDER}px solid #808080;
             border-radius: 4px;
-            background: transparent;
+            background: palette(base);
         }}
-        QCheckBox::indicator:checked {{ background: #0067c0; image: url("{check_mark}"); }}
-        QCheckBox::indicator:disabled {{ border-color: #808080; }}
-        QCheckBox::indicator:checked:disabled {{ background: #808080; }}
+        QCheckBox::indicator:checked {{ border-color: #0067c0; background: #0067c0; image: url("{check_mark}"); }}
+        QCheckBox::indicator:disabled {{ background: transparent; }}
+        QCheckBox::indicator:checked:disabled {{ border-color: #808080; background: #808080; }}
     """
