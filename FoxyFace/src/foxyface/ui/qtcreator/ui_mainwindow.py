@@ -24,7 +24,7 @@ class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         if not MainWindow.objectName():
             MainWindow.setObjectName(u"MainWindow")
-        MainWindow.resize(920, 193)
+        MainWindow.resize(920, 219)
         self.start_apps_action = QAction(MainWindow)
         self.start_apps_action.setObjectName(u"start_apps_action")
         self.open_settings_folder_action = QAction(MainWindow)

@@ -30,14 +30,14 @@ def open_app(path: Path):
     elif path.suffix == DesktopEntry.SUFFIX:
         _run_tool("gio", "launch", str(path))
     else:
-        subprocess.Popen([path], cwd=path.parent, start_new_session=True)
+        subprocess.Popen([path], cwd=path.parent, start_new_session=True, stderr=sys.__stderr__)
 
 
 def _run_tool(*command: str):
     if shutil.which(command[0]) is None:
         raise RuntimeError(f"The system does not have {command[0]}")
 
-    process = subprocess.Popen(command, start_new_session=True)
+    process = subprocess.Popen(command, start_new_session=True, stderr=sys.__stderr__)
     try:
         code = process.wait(_ANSWER_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
