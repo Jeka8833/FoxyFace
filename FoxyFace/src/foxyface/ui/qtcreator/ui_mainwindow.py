@@ -11,19 +11,44 @@
 from PySide6.QtCore import (QCoreApplication, QDate, QDateTime, QLocale,
     QMetaObject, QObject, QPoint, QRect,
     QSize, QTime, QUrl, Qt)
-from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
-    QFont, QFontDatabase, QGradient, QIcon,
-    QImage, QKeySequence, QLinearGradient, QPainter,
-    QPalette, QPixmap, QRadialGradient, QTransform)
+from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
+    QCursor, QFont, QFontDatabase, QGradient,
+    QIcon, QImage, QKeySequence, QLinearGradient,
+    QPainter, QPalette, QPixmap, QRadialGradient,
+    QTransform)
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
-    QMainWindow, QPushButton, QSizePolicy, QSpacerItem,
-    QVBoxLayout, QWidget)
+    QMainWindow, QMenu, QMenuBar, QPushButton,
+    QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         if not MainWindow.objectName():
             MainWindow.setObjectName(u"MainWindow")
         MainWindow.resize(920, 193)
+        self.start_apps_action = QAction(MainWindow)
+        self.start_apps_action.setObjectName(u"start_apps_action")
+        self.open_settings_folder_action = QAction(MainWindow)
+        self.open_settings_folder_action.setObjectName(u"open_settings_folder_action")
+        self.reset_settings_action = QAction(MainWindow)
+        self.reset_settings_action.setObjectName(u"reset_settings_action")
+        self.window_help_action = QAction(MainWindow)
+        self.window_help_action.setObjectName(u"window_help_action")
+        self.first_setup_action = QAction(MainWindow)
+        self.first_setup_action.setObjectName(u"first_setup_action")
+        self.other_camera_action = QAction(MainWindow)
+        self.other_camera_action.setObjectName(u"other_camera_action")
+        self.update_babble_model_action = QAction(MainWindow)
+        self.update_babble_model_action.setObjectName(u"update_babble_model_action")
+        self.report_problem_action = QAction(MainWindow)
+        self.report_problem_action.setObjectName(u"report_problem_action")
+        self.open_log_file_action = QAction(MainWindow)
+        self.open_log_file_action.setObjectName(u"open_log_file_action")
+        self.check_updates_action = QAction(MainWindow)
+        self.check_updates_action.setObjectName(u"check_updates_action")
+        self.whats_new_action = QAction(MainWindow)
+        self.whats_new_action.setObjectName(u"whats_new_action")
+        self.website_action = QAction(MainWindow)
+        self.website_action.setObjectName(u"website_action")
         self.centralwidget = QWidget(MainWindow)
         self.centralwidget.setObjectName(u"centralwidget")
         self.horizontalLayout_2 = QHBoxLayout(self.centralwidget)
@@ -283,12 +308,6 @@ class Ui_MainWindow(object):
 
         self.output_vertical_layout.addItem(self.output_spacer)
 
-        self.open_auto_run_settings_btn = QPushButton(self.centralwidget)
-        self.open_auto_run_settings_btn.setObjectName(u"open_auto_run_settings_btn")
-        self.open_auto_run_settings_btn.setFont(font1)
-
-        self.output_vertical_layout.addWidget(self.open_auto_run_settings_btn)
-
         self.open_output_settings_btn = QPushButton(self.centralwidget)
         self.open_output_settings_btn.setObjectName(u"open_output_settings_btn")
         self.open_output_settings_btn.setFont(font1)
@@ -299,6 +318,32 @@ class Ui_MainWindow(object):
         self.horizontalLayout_2.addLayout(self.output_vertical_layout)
 
         MainWindow.setCentralWidget(self.centralwidget)
+        self.menu_bar = QMenuBar(MainWindow)
+        self.menu_bar.setObjectName(u"menu_bar")
+        self.tools_menu = QMenu(self.menu_bar)
+        self.tools_menu.setObjectName(u"tools_menu")
+        self.help_menu = QMenu(self.menu_bar)
+        self.help_menu.setObjectName(u"help_menu")
+        MainWindow.setMenuBar(self.menu_bar)
+
+        self.menu_bar.addAction(self.tools_menu.menuAction())
+        self.menu_bar.addAction(self.help_menu.menuAction())
+        self.tools_menu.addAction(self.start_apps_action)
+        self.tools_menu.addSeparator()
+        self.tools_menu.addAction(self.open_settings_folder_action)
+        self.tools_menu.addAction(self.reset_settings_action)
+        self.help_menu.addAction(self.window_help_action)
+        self.help_menu.addSeparator()
+        self.help_menu.addAction(self.first_setup_action)
+        self.help_menu.addAction(self.other_camera_action)
+        self.help_menu.addAction(self.update_babble_model_action)
+        self.help_menu.addSeparator()
+        self.help_menu.addAction(self.report_problem_action)
+        self.help_menu.addAction(self.open_log_file_action)
+        self.help_menu.addSeparator()
+        self.help_menu.addAction(self.check_updates_action)
+        self.help_menu.addAction(self.whats_new_action)
+        self.help_menu.addAction(self.website_action)
 
         self.retranslateUi(MainWindow)
 
@@ -307,6 +352,18 @@ class Ui_MainWindow(object):
 
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"FoxyFace #StandWithUkraine", None))
+        self.start_apps_action.setText(QCoreApplication.translate("MainWindow", u"Start Apps Automatically...", None))
+        self.open_settings_folder_action.setText(QCoreApplication.translate("MainWindow", u"Open Settings Folder", None))
+        self.reset_settings_action.setText(QCoreApplication.translate("MainWindow", u"Reset All Settings...", None))
+        self.window_help_action.setText(QCoreApplication.translate("MainWindow", u"Help for This Window	F1", None))
+        self.first_setup_action.setText(QCoreApplication.translate("MainWindow", u"First Setup Guide", None))
+        self.other_camera_action.setText(QCoreApplication.translate("MainWindow", u"Use a Phone as a Camera", None))
+        self.update_babble_model_action.setText(QCoreApplication.translate("MainWindow", u"Update the Babble Model", None))
+        self.report_problem_action.setText(QCoreApplication.translate("MainWindow", u"Report a Problem", None))
+        self.open_log_file_action.setText(QCoreApplication.translate("MainWindow", u"Open Log File", None))
+        self.check_updates_action.setText(QCoreApplication.translate("MainWindow", u"Check for Updates", None))
+        self.whats_new_action.setText(QCoreApplication.translate("MainWindow", u"What's New", None))
+        self.website_action.setText(QCoreApplication.translate("MainWindow", u"FoxyFace Website", None))
         self.camera_zone_lbl.setText(QCoreApplication.translate("MainWindow", u"Camera", None))
         self.camera_fps_lbl.setText(QCoreApplication.translate("MainWindow", u"FPS: 0.0", None))
         self.open_camera_preview_btn.setText(QCoreApplication.translate("MainWindow", u"Preview", None))
@@ -332,7 +389,8 @@ class Ui_MainWindow(object):
         self.output_zone_lbl.setText(QCoreApplication.translate("MainWindow", u"Output", None))
         self.output_pps_lbl.setText(QCoreApplication.translate("MainWindow", u"PPS: 0.0", None))
         self.output_status_lbl.setText(QCoreApplication.translate("MainWindow", u"Status: Searching", None))
-        self.open_auto_run_settings_btn.setText(QCoreApplication.translate("MainWindow", u"Auto Run", None))
         self.open_output_settings_btn.setText(QCoreApplication.translate("MainWindow", u"Settings", None))
+        self.tools_menu.setTitle(QCoreApplication.translate("MainWindow", u"Tools", None))
+        self.help_menu.setTitle(QCoreApplication.translate("MainWindow", u"Help", None))
     # retranslateUi
 

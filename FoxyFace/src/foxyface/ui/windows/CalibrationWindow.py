@@ -90,6 +90,7 @@ class CalibrationWindow(FoxyWindow):
 
         self.__ui = Ui_CalibrationWindow()
         self.__ui.setupUi(self)
+        self.__ui.tabWidget.setCornerWidget(self.help_button)
 
         self.__calibration_widgets: dict[GeneralBlendShapeEnum, CalibrationWidget] = dict[
             GeneralBlendShapeEnum, CalibrationWidget]()

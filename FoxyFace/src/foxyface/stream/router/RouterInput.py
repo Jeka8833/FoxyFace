@@ -17,8 +17,8 @@ class RouterInput:
         self.__sources: dict[tuple[br.Parameter, ...], int] = {}
         self.__last_seen: dict[br.Parameter, int] = {}
 
-    def submit(self, frame: BlendShapesFrame[GeneralBlendShapeEnum], with_slant: bool) -> br.CalculatedFrame | None:
-        values = RouterFrameEncoder.encode(frame.blend_shapes, with_slant)
+    def submit(self, frame: BlendShapesFrame[GeneralBlendShapeEnum]) -> br.CalculatedFrame | None:
+        values = RouterFrameEncoder.encode(frame.blend_shapes)
         if not values:
             return None
 

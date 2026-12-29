@@ -496,18 +496,6 @@
        </spacer>
       </item>
       <item>
-       <widget class="QPushButton" name="open_auto_run_settings_btn">
-        <property name="font">
-         <font>
-          <pointsize>11</pointsize>
-         </font>
-        </property>
-        <property name="text">
-         <string>Auto Run</string>
-        </property>
-       </widget>
-      </item>
-      <item>
        <widget class="QPushButton" name="open_output_settings_btn">
         <property name="font">
          <font>
@@ -523,6 +511,96 @@
     </item>
    </layout>
   </widget>
+  <widget class="QMenuBar" name="menu_bar">
+   <widget class="QMenu" name="tools_menu">
+    <property name="title">
+     <string>Tools</string>
+    </property>
+    <addaction name="start_apps_action"/>
+    <addaction name="separator"/>
+    <addaction name="open_settings_folder_action"/>
+    <addaction name="reset_settings_action"/>
+   </widget>
+   <widget class="QMenu" name="help_menu">
+    <property name="title">
+     <string>Help</string>
+    </property>
+    <addaction name="window_help_action"/>
+    <addaction name="separator"/>
+    <addaction name="first_setup_action"/>
+    <addaction name="other_camera_action"/>
+    <addaction name="update_babble_model_action"/>
+    <addaction name="separator"/>
+    <addaction name="report_problem_action"/>
+    <addaction name="open_log_file_action"/>
+    <addaction name="separator"/>
+    <addaction name="check_updates_action"/>
+    <addaction name="whats_new_action"/>
+    <addaction name="website_action"/>
+   </widget>
+   <addaction name="tools_menu"/>
+   <addaction name="help_menu"/>
+  </widget>
+  <action name="start_apps_action">
+   <property name="text">
+    <string>Start Apps Automatically...</string>
+   </property>
+  </action>
+  <action name="open_settings_folder_action">
+   <property name="text">
+    <string>Open Settings Folder</string>
+   </property>
+  </action>
+  <action name="reset_settings_action">
+   <property name="text">
+    <string>Reset All Settings...</string>
+   </property>
+  </action>
+  <action name="window_help_action">
+   <property name="text">
+    <string>Help for This Window&#x9;F1</string>
+   </property>
+  </action>
+  <action name="first_setup_action">
+   <property name="text">
+    <string>First Setup Guide</string>
+   </property>
+  </action>
+  <action name="other_camera_action">
+   <property name="text">
+    <string>Use a Phone as a Camera</string>
+   </property>
+  </action>
+  <action name="update_babble_model_action">
+   <property name="text">
+    <string>Update the Babble Model</string>
+   </property>
+  </action>
+  <action name="report_problem_action">
+   <property name="text">
+    <string>Report a Problem</string>
+   </property>
+  </action>
+  <action name="open_log_file_action">
+   <property name="text">
+    <string>Open Log File</string>
+   </property>
+  </action>
+  <action name="check_updates_action">
+   <property name="text">
+    <string>Check for Updates</string>
+   </property>
+  </action>
+  <action name="whats_new_action">
+   <property name="text">
+    <string>What's New</string>
+   </property>
+  </action>
+  <action name="website_action">
+   <property name="text">
+    <string>FoxyFace Website</string>
+   </property>
+  </action>
  </widget>
  <resources/>
  <connections/>

@@ -27,6 +27,7 @@ class AutoCalibrationWindow(FoxyWindow):
 
         self.__ui = Ui_AutoCalibrationWindow()
         self.__ui.setupUi(self)
+        self.__ui.tabs.setCornerWidget(self.help_button)
 
         self.__normal_pose_delay_future: Future[None] | None = None
         self.__normal_pose_calibration_future: Future[bool] | None = None

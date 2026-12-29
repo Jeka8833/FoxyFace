@@ -20,6 +20,7 @@ class ImagePreviewWindow(FoxyWindow):
         self.__last_title_update: int = time.perf_counter_ns()
 
         self.setWindowTitle(title)
+        self.help_button.hide()
         self.resize(width, height)
 
         central_widget = QWidget(self)

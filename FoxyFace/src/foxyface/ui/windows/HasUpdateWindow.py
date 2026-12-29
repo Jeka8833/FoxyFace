@@ -16,6 +16,7 @@ class HasUpdateWindow(FoxyWindow):
 
         self.__ui = Ui_HasUpdateWindow()
         self.__ui.setupUi(self)
+        self.help_button.hide()
 
         self.__ui.open_btn.clicked.connect(self.__open_browser)
         self.__ui.ignore_update_btn.clicked.connect(self.__ignore_update)

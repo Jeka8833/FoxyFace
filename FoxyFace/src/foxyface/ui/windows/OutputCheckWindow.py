@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayo
                                QPushButton, QSizePolicy, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
-from foxyface.pipline.RouterPipeline import RouterPipeline, RouterTarget, SolverSettings, get_program_name
+from foxyface.pipline.RouterPipeline import RouterPipeline, RouterTarget, SolverSettings
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.widgets.ProgramCard import Card
 
@@ -103,8 +103,12 @@ class OutputCheckWindow(FoxyWindow):
             buttons.addWidget(button)
 
         card = Card()
+        header = QHBoxLayout()
+        header.addWidget(self.__question_lb, 1)
+        header.addWidget(self.help_button, alignment=Qt.AlignmentFlag.AlignTop)
+
         layout = QVBoxLayout(card)
-        layout.addWidget(self.__question_lb)
+        layout.addLayout(header)
         layout.addWidget(self.__hint_lb)
         layout.addLayout(buttons)
         return card
@@ -163,7 +167,8 @@ class OutputCheckWindow(FoxyWindow):
             self.__connection_cb.blockSignals(True)
             self.__connection_cb.clear()
             for connection in connections:
-                self.__connection_cb.addItem(f"{get_program_name(connection)} ({connection.address})", connection.id)
+                name = self.__pipeline.get_program_name(connection) or "App"
+                self.__connection_cb.addItem(f"{name} ({connection.address})", connection.id)
             self.__connection_cb.setCurrentIndex(max(self.__connection_cb.findData(current), 0 if connections else -1))
             self.__connection_cb.blockSignals(False)
         self.__connection_cb.setVisible(len(connections) > 1)
@@ -228,16 +233,16 @@ class OutputCheckWindow(FoxyWindow):
                 hint += (f" {self.__position + 1} of {len(self.__queue)}" if testing == current
                          else f" After your answer the check returns to {br.output_info(current).name}.")
         elif self.__connection is None:
-            question = "The program is closed"
+            question = "The app is closed"
             hint = "Start it again to go on."
         elif not outputs:
             question = "There is nothing to check"
-            hint = "The avatar has no face tracking, or VRCFaceTracking moves it."
+            hint = "The avatar has no face tracking, or another app moves it."
         else:
             question = "Done" if self.__is_finished else "Does every part of the face move?"
             hint = (f"{len(outputs)} parameters, {len(off)} off. " if off else f"{len(outputs)} parameters. ") + (
                 "Your choice is saved. To check one again, press Test next to it." if self.__is_finished else
-                "FoxyFace moves them one by one without the camera. Look at the avatar and answer.")
+                "The FoxyFace app moves them one by one without the camera. Look at the avatar and answer.")
         self.__question_lb.setText(question)
         self.__hint_lb.setText(hint)
 

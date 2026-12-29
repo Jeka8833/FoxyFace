@@ -69,11 +69,6 @@ _SHAPES: dict[G, tuple[P, ...]] = {
     G.HeadZ: (P.HEAD_POSITION_Z,),
 }
 
-_SLANTS: dict[G, P] = {
-    G.MouthSmileLeft: P.MOUTH_CORNER_SLANT_LEFT,
-    G.MouthSmileRight: P.MOUTH_CORNER_SLANT_RIGHT,
-}
-
 _PUFFS: dict[G, P] = {
     G.CheekPuffLeft: P.CHEEK_PUFF_LEFT,
     G.CheekPuffRight: P.CHEEK_PUFF_RIGHT,
@@ -89,7 +84,7 @@ _GAZES: dict[P, tuple[G, G]] = {
 _HEAD: tuple[G, G, G] = (G.HeadRoll, G.HeadPitch, G.HeadYaw)
 
 NUMBERS: tuple[P, ...] = (*(target for targets in _SHAPES.values() for target in targets),
-                          *_SLANTS.values(), *_PUFFS.values())
+                          *_PUFFS.values())
 ROTATIONS: tuple[P, ...] = (*_GAZES, P.HEAD_ROTATION)
 ALL_PARAMETERS: frozenset[P] = frozenset((*NUMBERS, *ROTATIONS))
 
@@ -97,23 +92,18 @@ _ROTATION_AXES: dict[P, tuple[G, ...]] = {**_GAZES, P.HEAD_ROTATION: (G.HeadPitc
 
 _RESPONSE_SOURCES: dict[P, tuple[G, ...]] = {
     **{target: (source,) for source, targets in _SHAPES.items() for target in targets},
-    **{target: (source,) for source, target in _SLANTS.items()},
     **{target: (source, G.CheekPuff) for source, target in _PUFFS.items()},
     **{target: axes[:1] for target, axes in _ROTATION_AXES.items()},
 }
 
 
-def encode(shapes: dict[G, float], with_slant: bool) -> dict[P, list[float]]:
+def encode(shapes: dict[G, float]) -> dict[P, list[float]]:
     """
     Args:
         shapes: One measurement of a tracker. Only the parameters that it gives are in the result.
-        with_slant: VRCFaceTracking makes a smile from two parameters: 80% pull and 20% slant. Other formats have only
-            the pull, and the solver would imitate the slant with other parts of the mouth.
     """
     values = {target: [shapes[source]] for source, targets in _SHAPES.items() if source in shapes
               for target in targets}
-    values |= {target: [shapes[source] if with_slant else 0.0] for source, target in _SLANTS.items()
-               if source in shapes}
     for source, target in _PUFFS.items():
         puff = shapes.get(source, shapes.get(G.CheekPuff))
         if puff is not None:
@@ -130,7 +120,7 @@ def encode(shapes: dict[G, float], with_slant: bool) -> dict[P, list[float]]:
 
 def get_parameters(shapes: set[G]) -> set[P]:
     """Parameters that these blend shapes give."""
-    return set(encode(dict.fromkeys(shapes, 0.0), with_slant=False))
+    return set(encode(dict.fromkeys(shapes, 0.0)))
 
 
 def is_rotation(shape: G) -> bool:

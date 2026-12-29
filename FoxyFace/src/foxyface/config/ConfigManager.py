@@ -26,6 +26,10 @@ class ConfigManager:
 
         self.__update_listeners: dict[ConfigUpdateListener, None] = {}
 
+    @property
+    def directory(self) -> Path:
+        return self.__path.parent
+
     def load(self, wait: bool = False):
         try:
             future = self.__thread_pool.submit(self.__read_task)
@@ -168,9 +172,10 @@ class ConfigManager:
 
     def __hard_reset_task(self):
         try:
-            self.__path.unlink()
+            self.__path.replace(self.__path.with_suffix(self.__path.suffix + ".old"))
         except Exception:
-            _logger.warning("Failed to hard delete config", exc_info=True, stack_info=True)
+            _logger.warning("Failed to keep the old config", exc_info=True, stack_info=True)
 
         self.config = Config()
+        self.__last_hash = 0
         self.__read_task()

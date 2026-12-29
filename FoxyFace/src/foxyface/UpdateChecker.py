@@ -26,6 +26,8 @@ class UpdateChecker:
 
         self.__update_window: HasUpdateWindow | None = None
 
+        self.__main_window.check_updates_signal.connect(self.user_check)
+
     def startup_check(self) -> None:
         if str(AppConstants.VERSION) != self.__config_manager.config.gui.auto_updater_version_skip:
             self.manual_check()
@@ -39,6 +41,9 @@ class UpdateChecker:
 
         return future
 
+    def user_check(self) -> None:
+        Thread(target=self.__answer_user, daemon=True, name="Update Checker").start()
+
     def close(self) -> None:
         self.__close_event.set()
 
@@ -48,25 +53,45 @@ class UpdateChecker:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
+    def __answer_user(self) -> None:
+        try:
+            if not self.__find_update():
+                self.__show_answer(f"You have the latest version: {AppConstants.VERSION}")
+        except Exception:
+            _logger.warning("Failed to check for updates", exc_info=True, stack_info=True)
+
+            self.__show_answer("Could not check for updates. Check your internet connection and try again.")
+
+    def __show_answer(self, text: str) -> None:
+        if not self.__close_event.is_set():
+            self.__main_window.update_answer_signal.emit(text)
+
     def __update_check(self) -> bool:
         try:
-            request_result = requests.get(UpdateChecker.__VERSION_FILE_URL, headers=UpdateChecker.__HEADERS,
-                                          timeout=UpdateChecker.__TIMEOUT_SECONDS)
+            self.__find_update()
 
-            if self.__close_event.is_set():
-                return False
-
-            json_content = request_result.json()
-
-            founded_version = Version(json_content['version'])
-            force = bool(json_content.get('force', False))
-
-            if force or AppConstants.VERSION < founded_version:
-                _logger.info(f"New version of FoxyFace is available: {founded_version}")
-
-                self.__main_window.has_update_signal.emit(founded_version)
-            return True
+            return not self.__close_event.is_set()
         except Exception:
             _logger.warning("Failed to check for updates", exc_info=True, stack_info=True)
 
         return False
+
+    def __find_update(self) -> bool:
+        request_result = requests.get(UpdateChecker.__VERSION_FILE_URL, headers=UpdateChecker.__HEADERS,
+                                      timeout=UpdateChecker.__TIMEOUT_SECONDS)
+
+        if self.__close_event.is_set():
+            return False
+
+        json_content = request_result.json()
+
+        founded_version = Version(json_content['version'])
+        force = bool(json_content.get('force', False))
+
+        if not force and AppConstants.VERSION >= founded_version:
+            return False
+
+        _logger.info(f"New version of FoxyFace is available: {founded_version}")
+
+        self.__main_window.has_update_signal.emit(founded_version)
+        return True

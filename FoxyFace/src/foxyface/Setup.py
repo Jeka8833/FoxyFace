@@ -6,13 +6,13 @@ def show_splash():
     import sys
     from foxyface.LoggerManager import LoggerManager
     from PySide6.QtWidgets import QApplication, QSplashScreen
-    from foxyface.ui import UiImageUtil
+    from foxyface.ui import UiImageUtil, UiStyleUtil
 
     LoggerManager.init(logging.DEBUG if '--debug' in sys.argv else logging.INFO)
 
     app = QApplication(sys.argv)
     UiImageUtil.allow_change_windows_icon()
-    app.setStyle('Fusion')
+    UiStyleUtil.apply_style(app)
 
     icon = UiImageUtil.get_window_icon()
     if icon is not None:
@@ -51,7 +51,7 @@ def initialize_and_run(app, splash, close_handler):
     class RunMainStream:
         def __init__(self, splash_screen=None):
             logger.info(f"Hello, I'm FoxyFace {str(AppConstants.VERSION)}")
-            self.__config_manager = ConfigManager(Path("config.json"))
+            self.__config_manager = ConfigManager(Path("configs") / "config.json")
             self.__config_manager.load(wait=True)
 
             self.__camera_pipeline = CameraPipeline(self.__config_manager)

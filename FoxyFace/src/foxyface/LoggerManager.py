@@ -2,6 +2,8 @@ import faulthandler
 import logging
 import sys
 import threading
+from pathlib import Path
+from typing import Final
 
 
 class LoggerWriter:
@@ -37,6 +39,8 @@ class LoggerWriter:
 
 
 class LoggerManager:
+    LOG_FILE: Final[Path] = Path("latest.log")
+
     @staticmethod
     def init(root_level: int = logging.INFO):
         faulthandler.enable()
@@ -44,7 +48,7 @@ class LoggerManager:
         root_logger = logging.getLogger()
         root_logger.setLevel(root_level)
 
-        file_handler = logging.FileHandler("latest.log", mode="w", encoding="utf-8")
+        file_handler = logging.FileHandler(LoggerManager.LOG_FILE, mode="w", encoding="utf-8")
         file_handler.setFormatter(logging.Formatter(
             u"%(asctime)s [%(levelname)s] %(name)s - (%(filename)s).%(funcName)s(%(lineno)d) [%(threadName)s]: %(message)s"))
         file_handler.setLevel(logging.INFO)

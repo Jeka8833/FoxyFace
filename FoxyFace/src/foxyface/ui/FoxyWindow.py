@@ -1,12 +1,25 @@
 import logging
 from threading import Event
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtCore import QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices, QShortcut
+from PySide6.QtWidgets import QMainWindow, QToolButton
 
-from foxyface.ui import UiImageUtil
+from foxyface.ui import HelpLinks, UiImageUtil
 
 _logger = logging.getLogger(__name__)
+
+_HELP_SIZE: int = 18
+_HELP_MARGIN: int = 8
+_HELP_STYLE: str = f"""
+    QToolButton {{
+        background: palette(button);
+        border: 1px solid palette(mid);
+        border-radius: {_HELP_SIZE // 2}px;
+        font-weight: bold;
+    }}
+    QToolButton:hover {{ background: #0067c0; border-color: #0067c0; color: white; }}
+"""
 
 
 class FoxyWindow(QMainWindow):
@@ -19,9 +32,36 @@ class FoxyWindow(QMainWindow):
 
         self.close_event.connect(self.close)
 
+        QShortcut(Qt.Key.Key_F1, self).activated.connect(self.open_help)
+        self.help_button = self.__create_help_button()
+
         icon = UiImageUtil.get_window_icon()
         if icon is not None:
             self.setWindowIcon(icon)
+
+    def open_help(self):
+        QDesktopServices.openUrl(QUrl(HelpLinks.get_window_page(type(self).__name__)))
+
+    def resizeEvent(self, event, /):
+        super().resizeEvent(event)
+        self.__place_help_button()
+
+    def showEvent(self, event, /):
+        super().showEvent(event)
+        self.__place_help_button()
+
+    def __create_help_button(self) -> QToolButton:
+        button = QToolButton(self, text="?", toolTip="Help (F1)", focusPolicy=Qt.FocusPolicy.NoFocus)
+        button.setFixedSize(_HELP_SIZE, _HELP_SIZE)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setStyleSheet(_HELP_STYLE)
+        button.clicked.connect(self.open_help)
+        return button
+
+    def __place_help_button(self):
+        if self.help_button.parentWidget() is self:
+            self.help_button.move(self.width() - _HELP_SIZE - _HELP_MARGIN, _HELP_MARGIN)
+            self.help_button.raise_()
 
     def closeEvent(self, event, /):
         self.is_closed.set()

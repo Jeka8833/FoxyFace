@@ -12,7 +12,7 @@ from foxyface.config.AvatarConfigManager import AvatarConfigManager
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.AvatarConfig import AvatarConfig
 from foxyface.config.schemas.core.DisabledOutputConfig import DisabledOutputConfig
-from foxyface.config.schemas.core.RouterConfig import RouterConfig
+from foxyface.config.schemas.core.RouterConfig import RouterConfig, VrchatConflictChoice
 from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.router import LocalPorts, RouterFrameEncoder
@@ -22,7 +22,7 @@ from foxyface.stream.router.RouterInput import RouterInput
 _logger = logging.getLogger(__name__)
 
 _IFACIALMOCAP_PORT: int = 49983
-_VRCFT_PROTOCOLS: tuple[br.Protocol, ...] = (br.Protocol.FOXYFACE, br.Protocol.MEOWFACE)
+_PARTIAL_PROTOCOLS: tuple[br.Protocol, ...] = (br.Protocol.FOXYFACE, br.Protocol.MEOWFACE)
 
 _OUTPUT_PREFIXES: dict[br.Protocol, str] = {
     br.Protocol.VRCHAT: "VRC_",
@@ -56,29 +56,41 @@ _DEFAULT_CONFIG: br.ConnectionConfig = br.ConnectionConfig.defaults()
 
 class RouterTarget(Enum):
     VRCHAT = auto()
-    VRCFT = auto()
+    FOXYFACE = auto()
+    MEOWFACE = auto()
     IFACIALMOCAP = auto()
     LIVELINK = auto()
     BABBLE = auto()
 
 
-_TARGET_PROTOCOLS: dict[RouterTarget, tuple[br.Protocol, ...]] = {
-    RouterTarget.VRCHAT: (br.Protocol.VRCHAT,),
-    RouterTarget.VRCFT: _VRCFT_PROTOCOLS,
-    RouterTarget.IFACIALMOCAP: (br.Protocol.IFACIALMOCAP,),
-    RouterTarget.LIVELINK: (br.Protocol.LIVELINK,),
-    RouterTarget.BABBLE: (br.Protocol.BABBLE,),
+_TARGET_PROTOCOLS: dict[RouterTarget, br.Protocol] = {
+    RouterTarget.VRCHAT: br.Protocol.VRCHAT,
+    RouterTarget.FOXYFACE: br.Protocol.FOXYFACE,
+    RouterTarget.MEOWFACE: br.Protocol.MEOWFACE,
+    RouterTarget.IFACIALMOCAP: br.Protocol.IFACIALMOCAP,
+    RouterTarget.LIVELINK: br.Protocol.LIVELINK,
+    RouterTarget.BABBLE: br.Protocol.BABBLE,
+}
+_PROTOCOL_TARGETS: dict[br.Protocol, RouterTarget] = {
+    protocol: target for target, protocol in _TARGET_PROTOCOLS.items()
 }
 # Names of the protocols for the user. The programs are in the text of the state
 TARGET_NAMES: dict[RouterTarget, str] = {
-    RouterTarget.VRCHAT: "VRChat OSC",
-    RouterTarget.VRCFT: "FoxyFace, MeowFace",
-    RouterTarget.IFACIALMOCAP: "iFacialMocap",
-    RouterTarget.LIVELINK: "LiveLink",
-    RouterTarget.BABBLE: "Babble",
+    RouterTarget.VRCHAT: "VRChat OSC protocol",
+    RouterTarget.FOXYFACE: "FoxyFace protocol",
+    RouterTarget.MEOWFACE: "MeowFace protocol",
+    RouterTarget.IFACIALMOCAP: "iFacialMocap protocol",
+    RouterTarget.LIVELINK: "LiveLink protocol",
+    RouterTarget.BABBLE: "Babble protocol",
 }
-# All of them are inside VRCFaceTracking, and it sends the face to VRChat too
-VRCFT_TARGETS: tuple[RouterTarget, ...] = (RouterTarget.VRCFT, RouterTarget.BABBLE)
+TARGET_OPTIONS: dict[RouterTarget, str] = {
+    RouterTarget.VRCHAT: "vrchat",
+    RouterTarget.FOXYFACE: "foxyface",
+    RouterTarget.MEOWFACE: "meowface",
+    RouterTarget.IFACIALMOCAP: "ifacialmocap",
+    RouterTarget.LIVELINK: "livelink",
+    RouterTarget.BABBLE: "babble",
+}
 
 
 class RouterTargetState(Enum):
@@ -96,9 +108,17 @@ class RouterTargetStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class VrchatConflict:
+    target: RouterTarget
+    game: str
+    program: str | None
+    choice: VrchatConflictChoice | None
+
+
+@dataclass(frozen=True, slots=True)
 class DeviceRequest:
     """A program on another computer that waits for a permission."""
-    name: str
+    target: RouterTarget
     ip: str
 
 
@@ -109,6 +129,9 @@ class SolverSettings:
     # They limit the speed of the outputs, only for the mode SMOOTH
     gain: float = _DEFAULT_CONFIG.gain
     drift: float = _DEFAULT_CONFIG.drift
+
+
+_DEFAULT_SOLVER: SolverSettings = SolverSettings(br.SolverMode.SMOOTH)
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,25 +151,6 @@ class _KnownAddress:
     port: int
 
 
-def get_program_name(connection: br.ConnectionInfo) -> str:
-    """The name in ConnectionInfo is empty if the connection was opened by its address."""
-    match connection.protocol:
-        case br.Protocol.VRCHAT:
-            return "ChilloutVR" if connection.name.startswith("ChilloutVR") else "VRChat"
-        case br.Protocol.LIVELINK:
-            return "Unreal Engine"
-        case br.Protocol.IFACIALMOCAP:
-            return "iFacialMocap"
-        case br.Protocol.FOXYFACE:
-            return "FoxyFace module"
-        case br.Protocol.MEOWFACE:
-            return "MeowFace module"
-        case br.Protocol.BABBLE:
-            return "Project Babble module"
-        case _:
-            return connection.protocol.name
-
-
 class RouterPipeline:
     def __init__(self, config_manager: ConfigManager, avatar_config_manager: AvatarConfigManager,
                  processing_pipeline: ProcessingPipeline):
@@ -160,6 +164,7 @@ class RouterPipeline:
         self.__requests: dict[tuple[br.Protocol, str], DeviceRequest] = {}
         self.__statuses: dict[RouterTarget, RouterTargetStatus] = {
             target: RouterTargetStatus(RouterTargetState.WAITING, "Starting") for target in RouterTarget}
+        self.__vrchat_conflicts: list[VrchatConflict] = []
 
         # Only the control thread changes these fields
         self.__discoveries: dict[br.Protocol, tuple] = {}
@@ -168,7 +173,7 @@ class RouterPipeline:
         self.__retry_times: dict[object, float] = {}
         self.__errors: dict[object, str] = {}
         self.__vrchat_paused = False
-        self.__vrcft_active = False
+        self.__ports: LocalPorts.UdpPorts | None = None
         self.__absent_parameters: frozenset[br.Parameter] = frozenset()
 
         self.__logged_mistakes: set[str] = set()
@@ -234,12 +239,37 @@ class RouterPipeline:
         self.__config_manager.write()
         self.__wake_event.set()
 
+    def get_vrchat_conflicts(self) -> list[VrchatConflict]:
+        with self.__lock:
+            return list(self.__vrchat_conflicts)
+
+    def set_vrchat_choice(self, target: RouterTarget, choice: VrchatConflictChoice):
+        config = self.__config_manager.config.router
+        config.vrchat_conflicts = self.__replace(config.vrchat_conflicts, target.name, choice)
+        self.apply_config()
+
+    def turn_off(self, target: RouterTarget):
+        config = self.__config_manager.config.router
+        config.vrchat_conflicts = self.__replace(config.vrchat_conflicts, target.name, None)
+        setattr(config, TARGET_OPTIONS[target], False)
+        self.apply_config()
+
     def has_face(self) -> bool:
         """False: the trackers do not see a face, or they do not work."""
         return time.perf_counter_ns() - self.__last_frame_time < 2_000_000_000
 
     def get_connections(self, *targets: RouterTarget) -> list[br.ConnectionInfo]:
-        return self.__get_connections(*(protocol for target in targets for protocol in _TARGET_PROTOCOLS[target]))
+        return self.__get_connections(*(_TARGET_PROTOCOLS[target] for target in targets))
+
+    def get_program_name(self, connection: br.ConnectionInfo) -> str | None:
+        if connection.protocol == br.Protocol.VRCHAT:
+            return "ChilloutVR" if connection.name.startswith("ChilloutVR") else "VRChat"
+
+        ports = self.__ports
+        ip, port = self.__split(connection.address)
+        if ports is None or port not in ports or not LocalPorts.is_this_computer(ip):
+            return None
+        return LocalPorts.get_process_name(ports[port])
 
     def get_outputs(self, connection: br.ConnectionInfo) -> list[br.Output]:
         """All outputs that the receiver can take, also the disabled ones."""
@@ -271,7 +301,7 @@ class RouterPipeline:
 
     def reset_settings(self, connection: br.ConnectionInfo):
         """Everything that is saved for the avatar or for the program."""
-        self.__save_settings(connection, self.__get_default_solver(connection.protocol), [])
+        self.__save_settings(connection, _DEFAULT_SOLVER, [])
 
     def start_test(self, connection_id: int, output: br.Output):
         self.__session.router.start_test(connection_id, output)
@@ -329,7 +359,7 @@ class RouterPipeline:
                     self.__last_seen[shape] = frame.timestamp_ns
                 self.__last_frame_time = frame.timestamp_ns
 
-                self.__session.input.submit(frame, with_slant=self.__vrcft_active)
+                self.__session.input.submit(frame)
             except TimeoutError:
                 continue
             except InterruptedError:
@@ -383,7 +413,7 @@ class RouterPipeline:
     def __update(self):
         """Brings the connections in line with the config and the running programs."""
         config = self.__config_manager.config.router
-        ports = LocalPorts.get_listening_udp_ports()
+        ports = self.__ports = LocalPorts.get_listening_udp_ports()
 
         self.__update_absent_parameters()
         self.__session.chain.update(self.__config_manager.config)
@@ -391,19 +421,23 @@ class RouterPipeline:
         statuses = {
             RouterTarget.BABBLE: self.__update_known(
                 RouterTarget.BABBLE, config.babble, config.babble_address, (), ports,
-                "VRCFaceTracking with the Project Babble module",
+                "an app with this protocol",
                 lambda router, address: router.connect_babble(address, br.BabbleOptions.defaults())),
-            RouterTarget.VRCFT: self.__update_vrcft(config, ports),
+            RouterTarget.FOXYFACE: self.__update_foxyface(config, ports),
+            RouterTarget.MEOWFACE: self.__update_meowface(config, ports),
             RouterTarget.LIVELINK: self.__update_known(
                 RouterTarget.LIVELINK, config.livelink, config.livelink_address, (config.livelink_subject,), ports,
-                "Unreal Engine", lambda router, address: router.connect_livelink(
+                "the Unreal Engine app or another app with this protocol",
+                lambda router, address: router.connect_livelink(
                     address, br.LivelinkOptions.defaults().with_subject(config.livelink_subject))),
             RouterTarget.IFACIALMOCAP: self.__update_ifacialmocap(config, ports),
         }
 
-        vrcft_active = [target for target in VRCFT_TARGETS if statuses[target].state is RouterTargetState.ACTIVE]
-        self.__vrcft_active = bool(vrcft_active)
-        self.__vrchat_paused = not config.vrchat or self.__vrcft_active
+        active = [target for target in RouterTarget
+                  if target in statuses and statuses[target].state is RouterTargetState.ACTIVE]
+        replacing = [target for target in active
+                     if config.vrchat_conflicts.get(target.name) is VrchatConflictChoice.OTHER_PROGRAM]
+        self.__vrchat_paused = not config.vrchat or bool(replacing)
 
         if config.vrchat:
             self.__discover(br.Protocol.VRCHAT, (), lambda router: router.discover_vrchat(br.VrchatOptions.defaults()))
@@ -411,52 +445,72 @@ class RouterPipeline:
             self.__stop_discovery(br.Protocol.VRCHAT)
 
         self.__update_configs()
-        statuses[RouterTarget.VRCHAT] = self.__get_vrchat_status(config, vrcft_active)
+        conflicts = self.__get_vrchat_conflicts(config, replacing or active)
+        statuses[RouterTarget.VRCHAT] = self.__get_vrchat_status(config, conflicts)
 
         with self.__lock:
             self.__statuses = statuses
+            self.__vrchat_conflicts = conflicts
 
-    def __update_vrcft(self, config: RouterConfig, ports: set[int] | None) -> RouterTargetStatus:
+    def __update_foxyface(self, config: RouterConfig, ports: LocalPorts.UdpPorts | None) -> RouterTargetStatus:
         socket_config = self.__config_manager.config.socket
         timeout = min(max(socket_config.udp_read_timeout, 500), 65535)
         options = br.FoxyfaceOptions.defaults().with_read_timeout(timeout)
-        by_address = config.vrcft and not socket_config.auto_connect
+        return self.__update_module(
+            RouterTarget.FOXYFACE, br.Protocol.FOXYFACE, config.foxyface, socket_config.auto_connect,
+            f"{socket_config.ip}:{socket_config.port}", (timeout,), ports,
+            "an app with this protocol",
+            lambda router: router.discover_foxyface(options),
+            lambda router, address: router.connect_foxyface(address, options))
 
-        known = self.__update_known(
-            RouterTarget.VRCFT, by_address, f"{socket_config.ip}:{socket_config.port}", (timeout,), ports,
-            "VRCFaceTracking", lambda router, address: router.connect_foxyface(address, options))
-        if by_address or not config.vrcft:
-            self.__stop_discovery(*_VRCFT_PROTOCOLS)
-            self.__disconnect_found(RouterTarget.VRCFT, *_VRCFT_PROTOCOLS)
+    def __update_meowface(self, config: RouterConfig, ports: LocalPorts.UdpPorts | None) -> RouterTargetStatus:
+        options = br.MeowfaceOptions.defaults()
+        return self.__update_module(
+            RouterTarget.MEOWFACE, br.Protocol.MEOWFACE, config.meowface, config.meowface_auto_connect,
+            f"{config.meowface_ip}:{config.meowface_port}", (), ports,
+            "an app with this protocol",
+            lambda router: router.discover_meowface(options),
+            lambda router, address: router.connect_meowface(address, options))
+
+    def __update_module(self, target: RouterTarget, protocol: br.Protocol, enabled: bool, auto_connect: bool,
+                        address: str, options: tuple, ports: LocalPorts.UdpPorts | None, name: str,
+                        discover: Callable[[br.Router], None],
+                        connect: Callable[[br.Router, str], int]) -> RouterTargetStatus:
+        by_address = enabled and not auto_connect
+
+        known = self.__update_known(target, by_address, address, options, ports, name, connect)
+        if by_address or not enabled:
+            self.__stop_discovery(protocol)
+            self.__disconnect_found(target, protocol)
             return known
 
-        self.__discover(br.Protocol.FOXYFACE, (timeout,), lambda router: router.discover_foxyface(options))
-        self.__discover(br.Protocol.MEOWFACE, (),
-                        lambda router: router.discover_meowface(br.MeowfaceOptions.defaults()))
+        self.__discover(protocol, options, discover)
 
-        # The connection stays when VRCFaceTracking is closed, and works again when it returns
-        running = [connection for connection in self.__get_connections(*_VRCFT_PROTOCOLS)
+        # The connection stays when the program is closed, and works again when it returns
+        running = [connection for connection in self.__get_connections(protocol)
                    if self.__is_running(*self.__split(connection.address), ports)]
         if running:
-            names = " and ".join(sorted({connection.name for connection in running}))
-            return RouterTargetStatus(RouterTargetState.ACTIVE, f"Connected to the module {names}")
+            return self.__get_connected_status(running)
 
-        error = self.__errors.get(br.Protocol.FOXYFACE)
+        error = self.__errors.get(protocol)
         if error is not None:
             return RouterTargetStatus(RouterTargetState.ERROR, error)
-        return RouterTargetStatus(RouterTargetState.WAITING, "Waiting for VRCFaceTracking with the FoxyFace module")
+        return RouterTargetStatus(RouterTargetState.WAITING, f"Waiting for {name}")
 
-    def __update_ifacialmocap(self, config: RouterConfig, ports: set[int] | None) -> RouterTargetStatus:
+    def __update_ifacialmocap(self, config: RouterConfig, ports: LocalPorts.UdpPorts | None) -> RouterTargetStatus:
         # The search takes the port of the receivers, so a receiver on this computer could not start
-        local = self.__update_known(
-            RouterTarget.IFACIALMOCAP, config.ifacialmocap and not config.ifacialmocap_other_device,
-            f"127.0.0.1:{_IFACIALMOCAP_PORT}", (), ports, "Warudo or another iFacialMocap receiver",
+        search = config.ifacialmocap_auto_connect and config.ifacialmocap_other_device
+        address = (f"127.0.0.1:{_IFACIALMOCAP_PORT}" if config.ifacialmocap_auto_connect else
+                   f"{config.ifacialmocap_ip}:{config.ifacialmocap_port}")
+        known = self.__update_known(
+            RouterTarget.IFACIALMOCAP, config.ifacialmocap and not search, address, (), ports,
+            "the Warudo app or another app with this protocol",
             lambda router, address: router.connect_ifacialmocap(
                 address, br.IfacialmocapOptions.defaults().with_facemotion3d(False)))
-        if not config.ifacialmocap or not config.ifacialmocap_other_device:
+        if not config.ifacialmocap or not search:
             self.__stop_discovery(br.Protocol.IFACIALMOCAP)
             self.__disconnect_found(RouterTarget.IFACIALMOCAP, br.Protocol.IFACIALMOCAP)
-            return local
+            return known
 
         self.__discover(br.Protocol.IFACIALMOCAP, (),
                         lambda router: router.discover_ifacialmocap(br.IfacialmocapOptions.defaults()))
@@ -471,27 +525,52 @@ class RouterPipeline:
         own = " or ".join(
             sorted(ip for ip in LocalPorts.get_own_addresses() if not ip.startswith(("127.", "169.254."))))
         return RouterTargetStatus(RouterTargetState.WAITING,
-                                  f"Enter the IP of this computer in the other program: {own}")
+                                  f"Enter the IP of this computer in the other app: {own}")
 
-    def __get_vrchat_status(self, config: RouterConfig, vrcft_active: list[RouterTarget]) -> RouterTargetStatus:
+    def __get_connected_status(self, connections: list[br.ConnectionInfo]) -> RouterTargetStatus:
+        return RouterTargetStatus(RouterTargetState.ACTIVE,
+                                  f"Connected to {self.__join_program_names(connections) or 'an app'}")
+
+    def __join_program_names(self, connections: list[br.ConnectionInfo]) -> str:
+        names = {self.get_program_name(connection) for connection in connections}
+        return " and ".join(f"the {name} app" for name in sorted(names - {None}))
+
+    def __get_vrchat_conflicts(self, config: RouterConfig, targets: list[RouterTarget]) -> list[VrchatConflict]:
+        games = self.__get_connections(br.Protocol.VRCHAT)
+        if not config.vrchat or not games:
+            return []
+        return [VrchatConflict(target, self.__join_program_names(games),
+                               self.__join_program_names(self.get_connections(target)) or None,
+                               config.vrchat_conflicts.get(target.name)) for target in targets]
+
+    @staticmethod
+    def __describe_programs(conflicts: list[VrchatConflict]) -> str:
+        return " and ".join(dict.fromkeys(conflict.program or f"the app with the {TARGET_NAMES[conflict.target]}"
+                                          for conflict in conflicts))
+
+    def __get_vrchat_status(self, config: RouterConfig, conflicts: list[VrchatConflict]) -> RouterTargetStatus:
         if not config.vrchat:
             return RouterTargetStatus(RouterTargetState.OFF, "Off")
 
         connections = self.__get_connections(br.Protocol.VRCHAT)
-        if vrcft_active:
-            names = " and ".join(f'"{TARGET_NAMES[target]}"' for target in vrcft_active)
-            return RouterTargetStatus(RouterTargetState.PAUSED, "VRCFaceTracking moves the avatar. "
-                                                                f"Turn off {names} here to send directly")
+        if conflicts and self.__vrchat_paused:
+            return RouterTargetStatus(
+                RouterTargetState.PAUSED,
+                f"Not sending now: you chose {self.__describe_programs(conflicts)} to move the avatar")
 
         ready = [connection for connection in connections if connection.avatar_id is not None]
         if ready:
             texts = []
             for connection in ready:
-                game = get_program_name(connection)
+                game = self.get_program_name(connection)
                 count = len(self.__session.router.outputs(connection.id))
-                texts.append(f"{game}: {count} face parameters" if count
-                             else f"{game}: this avatar has no face tracking")
-            return RouterTargetStatus(RouterTargetState.ACTIVE, ", ".join(texts))
+                texts.append(f"{game} app: {count} face parameters" if count
+                             else f"{game} app: this avatar has no face tracking")
+            text = ", ".join(texts)
+            undecided = [conflict for conflict in conflicts if conflict.choice is None]
+            if undecided:
+                text += f". The face shakes if the avatar is also moved by {self.__describe_programs(undecided)}"
+            return RouterTargetStatus(RouterTargetState.ACTIVE, text)
         if connections:
             return RouterTargetStatus(RouterTargetState.WAITING, "Connected, waiting for the avatar")
 
@@ -499,10 +578,10 @@ class RouterPipeline:
         if error is not None:
             return RouterTargetStatus(RouterTargetState.ERROR, error)
         return RouterTargetStatus(RouterTargetState.WAITING,
-                                  "Waiting for the game. In VRChat turn on OSC: round menu > Options > OSC")
+                                  "Waiting for the game. In the VRChat app turn on OSC: round menu > Options > OSC")
 
     def __update_known(self, target: RouterTarget, enabled: bool, address: str, options: tuple,
-                       ports: set[int] | None, name: str,
+                       ports: LocalPorts.UdpPorts | None, name: str,
                        connect: Callable[[br.Router, str], int]) -> RouterTargetStatus:
         """Keeps a connection to an address. On this computer only while a program listens there."""
         router = self.__session.router
@@ -533,8 +612,8 @@ class RouterPipeline:
 
         if ports is None or not LocalPorts.is_this_computer(ip):
             return RouterTargetStatus(RouterTargetState.ACTIVE,
-                                      f"Sending to {ip}:{port}, the program does not confirm it")
-        return RouterTargetStatus(RouterTargetState.ACTIVE, "Connected")
+                                      f"Sending to {ip}:{port}, the app does not confirm it")
+        return self.__get_connected_status(self.get_connections(target))
 
     def __disconnect(self, target: RouterTarget):
         known = self.__known.pop(target, None)
@@ -606,7 +685,7 @@ class RouterPipeline:
             except br.RouterErrorException as e:
                 if e.error.code == br.ErrorCode.NOT_FOUND:
                     continue
-                self.__log_mistake(f"Failed to configure {get_program_name(connection)}: {e.error.message}")
+                self.__log_mistake(f"Failed to configure {connection.protocol.name}: {e.error.message}")
 
     def __build_config(self, protocol: br.Protocol, avatar_id: str | None) -> br.ConnectionConfig:
         solver = self.__get_solver(protocol, avatar_id)
@@ -635,8 +714,8 @@ class RouterPipeline:
             # Only what FoxyFace can track: the solver uses the other ones to imitate the face
             removed += [output for output in outputs if (_OUTPUT_PARAMETERS[output] & RouterFrameEncoder.ALL_PARAMETERS)
                         and _OUTPUT_PARAMETERS[output].isdisjoint(self.__present_parameters())]
-        elif protocol in _VRCFT_PROTOCOLS:
-            # Other modules of VRCFaceTracking can give the rest
+        elif protocol in _PARTIAL_PROTOCOLS:
+            # Other sources of the program can give the rest
             removed += [output for output in outputs if _OUTPUT_PARAMETERS[output]
                         and _OUTPUT_PARAMETERS[output].isdisjoint(self.__present_parameters())]
 
@@ -696,7 +775,7 @@ class RouterPipeline:
             return br.Decision.ALLOW
 
         with self.__lock:
-            self.__requests[(request.protocol, ip)] = DeviceRequest(request.name, ip)
+            self.__requests[(request.protocol, ip)] = DeviceRequest(_PROTOCOL_TARGETS[request.protocol], ip)
         return br.Decision.DENY
 
     def __configure_avatar(self, request: br.AvatarRequest) -> br.ConnectionConfig:
@@ -734,23 +813,17 @@ class RouterPipeline:
             config = self.__config_manager.config.router
             mode, gain, drift = (values.get(protocol.name) for values in
                                  (config.solver_modes, config.solver_gains, config.solver_drifts))
-        default = self.__get_default_solver(protocol)
-        return SolverSettings(br.SolverMode.__members__.get(mode, default.mode),
-                              default.gain if gain is None else gain, default.drift if drift is None else drift)
-
-    @staticmethod
-    def __get_default_solver(protocol: br.Protocol) -> SolverSettings:
-        # Other programs take the shapes of ARKit, almost the same that FoxyFace has
-        return SolverSettings(br.SolverMode.SMOOTH if protocol == br.Protocol.VRCHAT else br.SolverMode.GRAPH)
+        return SolverSettings(br.SolverMode.__members__.get(mode, _DEFAULT_SOLVER.mode),
+                              _DEFAULT_SOLVER.gain if gain is None else gain,
+                              _DEFAULT_SOLVER.drift if drift is None else drift)
 
     def __save_settings(self, connection: br.ConnectionInfo, solver: SolverSettings,
                         disabled: list[DisabledOutputConfig]):
         """Saves the settings of the avatar or of the program and applies them."""
         # The defaults are not saved, they can become better in a new version
-        default = self.__get_default_solver(connection.protocol)
-        mode = solver.mode.name if solver.mode != default.mode else ""
-        gain = solver.gain if solver.gain != default.gain else None
-        drift = solver.drift if solver.drift != default.drift else None
+        mode = solver.mode.name if solver.mode != _DEFAULT_SOLVER.mode else ""
+        gain = solver.gain if solver.gain != _DEFAULT_SOLVER.gain else None
+        drift = solver.drift if solver.drift != _DEFAULT_SOLVER.drift else None
 
         if connection.protocol != br.Protocol.VRCHAT:
             config = self.__config_manager.config.router
@@ -766,7 +839,7 @@ class RouterPipeline:
             self.__wake_event.set()
 
     @staticmethod
-    def __is_running(ip: str, port: int, ports: set[int] | None) -> bool:
+    def __is_running(ip: str, port: int, ports: LocalPorts.UdpPorts | None) -> bool:
         """True also if it is unknown."""
         return ports is None or port in ports or not LocalPorts.is_this_computer(ip)
 

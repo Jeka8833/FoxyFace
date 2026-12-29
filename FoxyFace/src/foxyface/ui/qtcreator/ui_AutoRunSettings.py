@@ -15,10 +15,10 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel,
-    QLineEdit, QMainWindow, QPushButton, QScrollArea,
-    QSizePolicy, QSpacerItem, QTabWidget, QToolButton,
-    QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout,
+    QLabel, QLineEdit, QMainWindow, QPushButton,
+    QScrollArea, QSizePolicy, QSpacerItem, QTabWidget,
+    QToolButton, QVBoxLayout, QWidget)
 
 class Ui_AutoRunSettings(object):
     def setupUi(self, AutoRunSettings):
@@ -31,6 +31,7 @@ class Ui_AutoRunSettings(object):
         self.verticalLayout.setObjectName(u"verticalLayout")
         self.tabWidget = QTabWidget(self.centralwidget)
         self.tabWidget.setObjectName(u"tabWidget")
+        self.tabWidget.setDocumentMode(True)
         self.tabWidget.setTabBarAutoHide(True)
         self.auto_run_tab = QWidget()
         self.auto_run_tab.setObjectName(u"auto_run_tab")
@@ -38,6 +39,7 @@ class Ui_AutoRunSettings(object):
         self.verticalLayout_3.setObjectName(u"verticalLayout_3")
         self.scrollArea = QScrollArea(self.auto_run_tab)
         self.scrollArea.setObjectName(u"scrollArea")
+        self.scrollArea.setFrameShape(QFrame.Shape.NoFrame)
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaWidgetContents = QWidget()
         self.scrollAreaWidgetContents.setObjectName(u"scrollAreaWidgetContents")
@@ -246,7 +248,7 @@ class Ui_AutoRunSettings(object):
     # setupUi
 
     def retranslateUi(self, AutoRunSettings):
-        AutoRunSettings.setWindowTitle(QCoreApplication.translate("AutoRunSettings", u"Auto Run", None))
+        AutoRunSettings.setWindowTitle(QCoreApplication.translate("AutoRunSettings", u"Start Apps Automatically", None))
         self.run_vrchat_strategy_lb.setText(QCoreApplication.translate("AutoRunSettings", u"Auto Run VRChat:", None))
         self.run_vrchat_strategy_cb.setItemText(0, QCoreApplication.translate("AutoRunSettings", u"Disabled", None))
         self.run_vrchat_strategy_cb.setItemText(1, QCoreApplication.translate("AutoRunSettings", u"Steam Store", None))

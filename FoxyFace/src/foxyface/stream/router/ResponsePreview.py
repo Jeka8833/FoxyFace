@@ -63,7 +63,7 @@ class ResponsePreview:
         self.__chain.update(config)
 
         for frame in frames:
-            result = self.__input.submit(frame, with_slant=False)
+            result = self.__input.submit(frame)
             if result is not None:
                 self.__values = result.values
 

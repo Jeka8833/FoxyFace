@@ -1,13 +1,14 @@
 import logging
+from typing import Callable
 
 import blendshape_router as br
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                                QSpinBox, QVBoxLayout, QWidget)
 
 from foxyface.config.ConfigManager import ConfigManager
-from foxyface.pipline.RouterPipeline import (TARGET_NAMES, VRCFT_TARGETS, RouterPipeline, RouterTarget,
-                                              RouterTargetState, RouterTargetStatus, get_program_name)
+from foxyface.pipline.RouterPipeline import (TARGET_NAMES, TARGET_OPTIONS, RouterPipeline, RouterTarget,
+                                              RouterTargetState, RouterTargetStatus)
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.widgets.ProgramCard import Card, ProgramCard
 from foxyface.ui.windows.OutputCheckWindow import OutputCheckWindow
@@ -23,9 +24,20 @@ _COLORS: dict[RouterTargetState, str | None] = {
     RouterTargetState.ERROR: "#d03030",
 }
 
+_ADDRESS_MODES: dict[str, dict[str, bool]] = {
+    "Find automatically": {"auto_connect": True},
+    "Use this address": {"auto_connect": False},
+}
+_IFACIALMOCAP_MODES: dict[str, dict[str, bool]] = {
+    "On this computer": {"auto_connect": True, "other_device": False},
+    "On another device": {"auto_connect": True, "other_device": True},
+    "Use this address": {"auto_connect": False},
+}
+
 
 class RouterWindow(FoxyWindow):
     """The Output window. A beginner only reads it, everything else is one click deeper."""
+    choose_clicked = Signal()
 
     def __init__(self, config_manager: ConfigManager, router_pipeline: RouterPipeline):
         super().__init__()
@@ -52,16 +64,21 @@ class RouterWindow(FoxyWindow):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
-        layout.addWidget(self.__title_lb)
+        header = QHBoxLayout()
+        header.addWidget(self.__title_lb, 1)
+        header.addWidget(self.help_button, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(header)
         layout.addWidget(self.__hint_lb)
         layout.addLayout(self.__requests_layout)
-        layout.addWidget(self.__create_program(RouterTarget.VRCHAT, "vrchat", "Check Avatar"))
-        layout.addWidget(self.__create_program(RouterTarget.VRCFT, "vrcft", "Check", self.__create_vrcft_settings()))
-        layout.addWidget(self.__create_program(RouterTarget.BABBLE, "babble", "Check", self.__create_babble_settings()))
-        layout.addWidget(self.__create_program(RouterTarget.IFACIALMOCAP, "ifacialmocap", "Check",
+        layout.addWidget(self.__create_program(RouterTarget.VRCHAT, "Check Avatar"))
+        layout.addWidget(self.__create_program(RouterTarget.FOXYFACE, "Check", self.__create_foxyface_settings()))
+        layout.addWidget(self.__create_program(RouterTarget.MEOWFACE, "Check", self.__create_meowface_settings()))
+        layout.addWidget(self.__create_program(RouterTarget.BABBLE, "Check", self.__create_babble_settings()))
+        layout.addWidget(self.__create_program(RouterTarget.IFACIALMOCAP, "Check",
                                                self.__create_ifacialmocap_settings()))
-        layout.addWidget(self.__create_program(RouterTarget.LIVELINK, "livelink", "Check",
-                                               self.__create_livelink_settings()))
+        layout.addWidget(self.__create_program(RouterTarget.LIVELINK, "Check", self.__create_livelink_settings()))
+        self.__choose_btn = self.__cards[RouterTarget.VRCHAT].add_button("Choose Again")
+        self.__choose_btn.clicked.connect(self.choose_clicked)
         layout.addStretch(1)
 
         details_btn = QPushButton("Details for a Bug Report")
@@ -91,53 +108,72 @@ class RouterWindow(FoxyWindow):
 
     # ==== Creation ====
 
-    def __create_program(self, target: RouterTarget, option: str, check_text: str,
-                         settings: QWidget | None = None) -> ProgramCard:
-        card = ProgramCard(TARGET_NAMES[target], getattr(self.__config_manager.config.router, option), check_text, settings)
+    def __create_program(self, target: RouterTarget, check_text: str, settings: QWidget | None = None) -> ProgramCard:
+        option = TARGET_OPTIONS[target]
+        card = ProgramCard(TARGET_NAMES[target], getattr(self.__config_manager.config.router, option), check_text,
+                           settings)
         card.toggled.connect(lambda checked: self.__set_option(option, checked))
         card.check_clicked.connect(lambda: self.__open_check(target))
         self.__cards[target] = card
         return card
 
-    def __create_vrcft_settings(self) -> QWidget:
-        config = self.__config_manager.config.socket
+    def __create_foxyface_settings(self) -> QWidget:
+        timeout_sp = QSpinBox(minimum=500, maximum=65535, singleStep=100, suffix=" ms",
+                              value=self.__config_manager.config.socket.udp_read_timeout)
+        timeout_sp.setToolTip("After this silence the other app thinks that the FoxyFace app is closed")
+
+        def save():
+            self.__config_manager.config.socket.udp_read_timeout = timeout_sp.value()
+            self.__pipeline.apply_config()
+
+        timeout_sp.editingFinished.connect(save)
+
+        widget, form = self.__create_form()
+        form.addRow("Address:", self.__create_address_edit(lambda: self.__config_manager.config.socket, ""))
+        form.addRow("Read timeout:", timeout_sp)
+        return widget
+
+    def __create_meowface_settings(self) -> QWidget:
+        widget, form = self.__create_form()
+        form.addRow("Address:", self.__create_address_edit(lambda: self.__config_manager.config.router, "meowface_"))
+        return widget
+
+    def __create_address_edit(self, get_config: Callable[[], object], prefix: str,
+                              modes: dict[str, dict[str, bool]] = _ADDRESS_MODES) -> QWidget:
+        config = get_config()
 
         address_cb = QComboBox()
-        address_cb.addItem("Find automatically", True)
-        address_cb.addItem("Use this address", False)
-        address_cb.setCurrentIndex(address_cb.findData(config.auto_connect))
-        ip_le = QLineEdit(config.ip)
-        port_sp = QSpinBox(minimum=1, maximum=65535, value=config.port)
-        timeout_sp = QSpinBox(minimum=500, maximum=65535, singleStep=100, value=config.udp_read_timeout, suffix=" ms")
-        timeout_sp.setToolTip("After this silence VRCFaceTracking thinks that FoxyFace is closed")
+        address_cb.addItems(list(modes))
+        address_cb.setCurrentText(next(name for name, options in modes.items() if all(
+            getattr(config, f"{prefix}{option}") == value for option, value in options.items())))
+        ip_le = QLineEdit(getattr(config, f"{prefix}ip"))
+        port_sp = QSpinBox(minimum=1, maximum=65535, value=getattr(config, f"{prefix}port"))
 
         def update_state():
             for field in (ip_le, port_sp):
-                field.setVisible(not address_cb.currentData())
+                field.setVisible(not modes[address_cb.currentText()]["auto_connect"])
 
         def save():
             update_state()
-            config = self.__config_manager.config.socket
-            config.auto_connect = address_cb.currentData()
-            config.ip = ip_le.text().strip()
-            config.port = port_sp.value()
-            config.udp_read_timeout = timeout_sp.value()
+            config = get_config()
+            for option, value in modes[address_cb.currentText()].items():
+                setattr(config, f"{prefix}{option}", value)
+            setattr(config, f"{prefix}ip", ip_le.text().strip())
+            setattr(config, f"{prefix}port", port_sp.value())
             self.__pipeline.apply_config()
+
+        widget = QWidget()
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(address_cb)
+        layout.addWidget(ip_le, 1)
+        layout.addWidget(port_sp)
+        layout.addStretch(0)
 
         update_state()
         address_cb.currentIndexChanged.connect(save)
-        for field in (ip_le, port_sp, timeout_sp):
+        for field in (ip_le, port_sp):
             field.editingFinished.connect(save)
-
-        address = QHBoxLayout()
-        address.addWidget(address_cb)
-        address.addWidget(ip_le, 1)
-        address.addWidget(port_sp)
-        address.addStretch(0)
-
-        widget, form = self.__create_form()
-        form.addRow("Address:", address)
-        form.addRow("Read timeout:", timeout_sp)
         return widget
 
     def __create_babble_settings(self) -> QWidget:
@@ -146,15 +182,9 @@ class RouterWindow(FoxyWindow):
         return widget
 
     def __create_ifacialmocap_settings(self) -> QWidget:
-        device_cb = QComboBox()
-        device_cb.addItem("On this computer", False)
-        device_cb.addItem("On another device", True)
-        device_cb.setCurrentIndex(device_cb.findData(self.__config_manager.config.router.ifacialmocap_other_device))
-        device_cb.currentIndexChanged.connect(
-            lambda: self.__set_option("ifacialmocap_other_device", device_cb.currentData()))
-
         widget, form = self.__create_form()
-        form.addRow("The program is:", device_cb)
+        form.addRow("Address:", self.__create_address_edit(
+            lambda: self.__config_manager.config.router, "ifacialmocap_", _IFACIALMOCAP_MODES))
         return widget
 
     def __create_livelink_settings(self) -> QWidget:
@@ -200,9 +230,11 @@ class RouterWindow(FoxyWindow):
             statuses = self.__pipeline.get_statuses()
             self.__refresh_title(statuses)
             self.__refresh_requests()
+            self.__choose_btn.setVisible(bool(self.__pipeline.get_vrchat_conflicts()))
 
             for target, card in self.__cards.items():
                 status = statuses[target]
+                card.set_checked(getattr(self.__config_manager.config.router, TARGET_OPTIONS[target]))
                 card.set_status(status.text, _COLORS[status.state], status.state is RouterTargetState.ACTIVE)
         except br.RouterErrorException as e:  # A program can be closed at any moment
             _logger.info(f"Failed to refresh the output window: {e.error.message}")
@@ -213,24 +245,21 @@ class RouterWindow(FoxyWindow):
         states = {status.state for status in statuses.values()}
         active = []
         for target in RouterTarget:
-            if statuses[target].state is not RouterTargetState.ACTIVE:
-                continue
-            if target in VRCFT_TARGETS:  # Their connections have the names of the modules
-                active.append("VRCFaceTracking")
-            else:
-                active += sorted({get_program_name(connection) for connection
-                                  in self.__pipeline.get_connections(target)})
+            if statuses[target].state is RouterTargetState.ACTIVE:
+                names = {self.__pipeline.get_program_name(connection)
+                         for connection in self.__pipeline.get_connections(target)} - {None}
+                active += [f"the {name} app" for name in sorted(names)] or [f"an app with the {TARGET_NAMES[target]}"]
 
         if active:
             title = f"Connected to {', '.join(dict.fromkeys(active))}"
             hint = ("Everything works by itself, this window can be closed." if self.__pipeline.has_face() else
-                    "But FoxyFace does not see a face now. Look at the camera, or check its preview.")
+                    "But the FoxyFace app does not see a face now. Look at the camera, or check its preview.")
         elif RouterTargetState.ERROR in states:
             title = "Something does not work"
             hint = "See the protocol with the red dot."
         elif RouterTargetState.WAITING in states:
-            title = "Looking for a program"
-            hint = "Just start the program that you need. FoxyFace finds it and connects by itself."
+            title = "Looking for an app"
+            hint = "Just start the app that you need. The FoxyFace app finds it and connects by itself."
         else:
             title = "Everything is off"
             hint = "Turn on the protocol that you need."
@@ -248,8 +277,8 @@ class RouterWindow(FoxyWindow):
         for request in requests:
             card = Card()
             layout = QHBoxLayout(card)
-            text_lb = QLabel(f"{request.name} on another computer ({request.ip}) wants to get the face")
-            text_lb.setTextFormat(Qt.TextFormat.PlainText)  # The name comes from the network
+            text_lb = QLabel(f"An app on another computer ({request.ip}) wants to get your face through the "
+                             f"{TARGET_NAMES[request.target]}")
             text_lb.setWordWrap(True)
             layout.addWidget(text_lb, 1)
             allow_btn = QPushButton("Allow")
