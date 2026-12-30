@@ -42,7 +42,7 @@ cd ..
 pip install -e .
 cd ..
 
-pip install -e ..\..\.
+pip install ..\..\.[default]
 
 pyinstaller --noconfirm --icon="..\..\src\foxyface\assets\icon.png" --collect-all foxyface --collect-all blendshape_router --hide-console="hide-early" --add-data "..\..\Baballonia\src\Baballonia\faceModel.onnx;foxyface\assets\baballonia" --hidden-import=mediapipe.tasks.c --add-data=".venv/Lib/site-packages/mediapipe/tasks/c;mediapipe/tasks/c"  --clean --version-file="FoxyFace.exe.rc" --distpath=distGPU --workpath=build --name FoxyFace Run.py
 
@@ -74,7 +74,7 @@ cd ..
 pip install -e .
 cd ..
 
-pip install -e ..\..\.[cpu]
+pip install ..\..\.[cpu]
 
 pyinstaller --noconfirm --icon="..\..\src\foxyface\assets\icon.png" --collect-all foxyface --collect-all blendshape_router --hide-console="hide-early" --add-data "..\..\Baballonia\src\Baballonia\faceModel.onnx;foxyface\assets\baballonia" --hidden-import=mediapipe.tasks.c --add-data=".venv/Lib/site-packages/mediapipe/tasks/c;mediapipe/tasks/c"  --clean --version-file="FoxyFace.exe.rc" --distpath=distCPU --workpath=build --name FoxyFace Run.py
 
