@@ -39,7 +39,7 @@ class RouterConfig:
     babble_address: str = "127.0.0.1:8888"
 
     # A blend shape can have its own filter instead of it, see ProcessingConfig.response
-    smoothing: SmoothingLevel = SmoothingLevel.OFF
+    smoothing: SmoothingLevel = SmoothingLevel.LIGHT
 
     vrchat_conflicts: dict[str, VrchatConflictChoice] = field(default_factory=dict)
 
