@@ -6,11 +6,15 @@ from PySide6.QtWidgets import QFileDialog
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.core.BabbleConfig import BabbleConfig
 from foxyface.stream.babble.BabbleModelLoader import BabbleModelLoader
+from foxyface.ui import HelpLinks
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.qtcreator.ui_BabbleSettings import Ui_BabbleSettings
 from foxyface.util import OnnxUtil
 
 _logger = logging.getLogger(__name__)
+
+_UPDATE_MODEL_TEXT: str = (f'Update the model for better face tracking! '
+                           f'<a href="{HelpLinks.UPDATE_BABBLE_MODEL}">How to update</a>')
 
 
 class BabbleSettingsWindow(FoxyWindow):
@@ -22,6 +26,7 @@ class BabbleSettingsWindow(FoxyWindow):
 
         self.__ui = Ui_BabbleSettings()
         self.__ui.setupUi(self)
+        self.__ui.model_status_lb.setOpenExternalLinks(True)
 
         self.__ui.save_btn.clicked.connect(self.__save)
         self.__ui.select_path_btn.clicked.connect(self.__path_selector)
@@ -94,7 +99,7 @@ class BabbleSettingsWindow(FoxyWindow):
                 self.__ui.model_status_lb.setText("Fail to load model")
                 self.__ui.model_status_lb.show()
             elif model.is_default_model:
-                self.__ui.model_status_lb.setText("Update the model for better face tracking!")
+                self.__ui.model_status_lb.setText(_UPDATE_MODEL_TEXT)
                 self.__ui.model_status_lb.show()
             else:
                 self.__ui.model_status_lb.hide()
