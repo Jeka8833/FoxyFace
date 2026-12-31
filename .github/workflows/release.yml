@@ -2,8 +2,6 @@ name: Build Windows release draft
 
 on:
   workflow_dispatch:
-  push:
-    branches: [blendshape_router_outputs]
 
 permissions:
   contents: read
