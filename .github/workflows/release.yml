@@ -1,0 +1,164 @@
+name: Build Windows release draft
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release-draft
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Read version from pyproject.toml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('FoxyFace/pyproject.toml', 'rb'))['project']['version'])")
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$version" --silent; then
+            echo "::error::Release $version is already published, bump the version in FoxyFace/pyproject.toml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - extra: default
+            archive: FoxyFace.zip
+          - extra: cpu
+            archive: FoxyFace-CPU-Only.zip
+    defaults:
+      run:
+        shell: bash
+        working-directory: FoxyFace/compile/windows
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          check-latest: true
+
+      - name: Create version file
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python -m pip install pyinstaller_versionfile
+          printf '%s' "$VERSION" > VERSION.txt
+          pyivf-make_version --source-format yaml --metadata-source verison.yml --outfile FoxyFace.exe.rc
+
+      - name: Create virtual environment
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python -m pip install --upgrade pip
+
+      - name: Build PyInstaller with its own bootloader
+        run: |
+          git clone --depth 1 https://github.com/pyinstaller/pyinstaller.git
+          (cd pyinstaller/bootloader && python ./waf all --target-arch=64bit)
+          .venv/Scripts/python -m pip install -e ./pyinstaller
+
+      - name: Install FoxyFace
+        run: .venv/Scripts/python -m pip install "../../.[${{ matrix.extra }}]"
+
+      - name: Build FoxyFace
+        run: >
+          .venv/Scripts/pyinstaller --noconfirm --clean
+          --name FoxyFace
+          --icon=../../src/foxyface/assets/icon.png
+          --version-file=FoxyFace.exe.rc
+          --hide-console=hide-early
+          --collect-all foxyface
+          --hidden-import=mediapipe.tasks.c
+          --add-data=.venv/Lib/site-packages/mediapipe/tasks/c:mediapipe/tasks/c
+          --add-data=../../Baballonia/src/Baballonia/faceModel.onnx:foxyface/assets/baballonia
+          Run.py
+
+      - name: Pack
+        run: |
+          cp debug_start.bat dist/FoxyFace/
+          cd dist
+          7z a -tzip -mx9 "${{ matrix.archive }}" FoxyFace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.archive }}
+          path: FoxyFace/compile/windows/dist/${{ matrix.archive }}
+          compression-level: 0
+          if-no-files-found: error
+
+  vrcft-module:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: FoxyFaceVRCFTInterface
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Build FoxyFaceVRCFTInterface
+        run: dotnet build FoxyFaceVRCFTInterface/FoxyFaceVRCFTInterface.csproj --configuration Release --output build
+
+      - name: Pack
+        run: |
+          cp module.json build/
+          cd build
+          7z a -tzip -mx9 FoxyFaceVRCFTInterface.zip FoxyFaceVRCFTInterface.dll module.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FoxyFaceVRCFTInterface.zip
+          path: FoxyFaceVRCFTInterface/build/FoxyFaceVRCFTInterface.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  draft:
+    needs: [version, build, vrcft-module]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/*.zip
+      - name: Create or update the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          is_draft=$(gh release view "$VERSION" --json isDraft --jq .isDraft || echo none)
+          case "$is_draft" in
+            true)
+              gh release edit "$VERSION" --target "$GITHUB_SHA"
+              gh release upload "$VERSION" dist/*.zip --clobber
+              ;;
+            none)
+              gh release create "$VERSION" dist/*.zip --draft --title "$VERSION" --target "$GITHUB_SHA" --generate-notes
+              ;;
+            *)
+              echo "::error::Release $VERSION is already published"
+              exit 1
+              ;;
+          esac
