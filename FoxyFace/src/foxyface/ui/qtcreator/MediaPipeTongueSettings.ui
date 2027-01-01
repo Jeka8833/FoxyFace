@@ -92,7 +92,7 @@
         <item>
          <widget class="QLabel" name="left_right_pad_lb">
           <property name="text">
-           <string>Left/Riget padding:</string>
+           <string>Left/Right padding:</string>
           </property>
          </widget>
         </item>

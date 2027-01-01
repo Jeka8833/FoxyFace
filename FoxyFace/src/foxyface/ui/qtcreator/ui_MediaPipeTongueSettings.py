@@ -222,7 +222,7 @@ class Ui_MediaPipeTongueSettings(object):
         self.general_settings_zone_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"General Settings", None))
         self.use_nn_cb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Use MediaPipe Tongue neural network", None))
         self.image_padding_zone_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Image Padding", None))
-        self.left_right_pad_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Left/Riget padding:", None))
+        self.left_right_pad_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Left/Right padding:", None))
         self.top_pad_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Top padding:", None))
         self.bottom_pad_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Bottom padding:", None))
         self.nn_setting_zone_lb.setText(QCoreApplication.translate("MediaPipeTongueSettings", u"Neural Network Settings", None))
