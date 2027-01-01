@@ -40,7 +40,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: FoxyFace/compile/windows
+        working-directory: .github/windows
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,19 +71,19 @@ jobs:
           .venv/Scripts/python -m pip install -e ./pyinstaller
 
       - name: Install FoxyFace
-        run: .venv/Scripts/python -m pip install "../../.[${{ matrix.extra }}]"
+        run: .venv/Scripts/python -m pip install "../../FoxyFace[${{ matrix.extra }}]"
 
       - name: Build FoxyFace
         run: >
           .venv/Scripts/pyinstaller --noconfirm --clean
           --name FoxyFace
-          --icon=../../src/foxyface/assets/icon.png
+          --icon=../../FoxyFace/src/foxyface/assets/icon.png
           --version-file=FoxyFace.exe.rc
           --hide-console=hide-early
           --collect-all foxyface
           --hidden-import=mediapipe.tasks.c
           --add-data=.venv/Lib/site-packages/mediapipe/tasks/c:mediapipe/tasks/c
-          --add-data=../../Baballonia/src/Baballonia/faceModel.onnx:foxyface/assets/baballonia
+          --add-data=../../FoxyFace/Baballonia/src/Baballonia/faceModel.onnx:foxyface/assets/baballonia
           Run.py
 
       - name: Pack
@@ -95,7 +95,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.archive }}
-          path: FoxyFace/compile/windows/dist/${{ matrix.archive }}
+          path: .github/windows/dist/${{ matrix.archive }}
+          include-hidden-files: true
           compression-level: 0
           if-no-files-found: error
 
