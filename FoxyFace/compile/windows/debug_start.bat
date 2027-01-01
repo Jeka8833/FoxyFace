@@ -1,2 +1,0 @@
-FoxyFace.exe --debug
-pause

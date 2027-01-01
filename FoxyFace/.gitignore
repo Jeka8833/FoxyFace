@@ -178,7 +178,3 @@ pyrightconfig.json
 
 # End of https://www.toptal.com/developers/gitignore/api/python
 /.idea/
-
-# Build results
-/compile/windows/distCPU/
-/compile/windows/distGPU/
