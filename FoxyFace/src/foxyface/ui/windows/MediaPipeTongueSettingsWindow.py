@@ -86,6 +86,8 @@ class MediaPipeTongueSettingsWindow(FoxyWindow):
 
     def __update_model_status(self):
         try:
+            label = self.__ui.error_message_lb
+            old_status = label.isHidden(), label.text()
             status = self.__tongue_pipeline.process_status
             if status is Status.NOT_LOADED:
                 self.__ui.error_message_lb.setText("The model is loading")
@@ -98,6 +100,9 @@ class MediaPipeTongueSettingsWindow(FoxyWindow):
                 self.__ui.error_message_lb.show()
             else:
                 self.__ui.error_message_lb.hide()
+
+            if (label.isHidden(), label.text()) != old_status:
+                self.fit_to_content()
         except Exception:
             _logger.warning("Failed to update thread", exc_info=True, stack_info=True)
 

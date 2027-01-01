@@ -100,8 +100,13 @@ class BabbleSettingsWindow(FoxyWindow):
         except Exception:
             _logger.warning("Failed to save camera settings", exc_info=True, stack_info=True)
 
+    def __get_model_status(self) -> tuple[bool, str, bool]:
+        label = self.__ui.model_status_lb
+        return label.isHidden(), label.text(), self.__ui.reset_model_path_btn.isHidden()
+
     def __update_model_status(self):
         try:
+            old_status = self.__get_model_status()
             model = self.__model_loader.model
 
             if model is None:
@@ -116,6 +121,9 @@ class BabbleSettingsWindow(FoxyWindow):
             selected_path = self.__ui.selected_path_le.text()
 
             self.__ui.reset_model_path_btn.setVisible(bool(selected_path))
+
+            if self.__get_model_status() != old_status:
+                self.fit_to_content()
         except Exception:
             _logger.warning("Failed to update thread", exc_info=True, stack_info=True)
 
