@@ -1,9 +1,12 @@
 import logging
 import platform
 
+from PySide6.QtWidgets import QFrame
+
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.qtcreator.ui_mediapipesettings import Ui_MediaPipeSettings
+from foxyface.ui.widgets.SmoothingWidget import SmoothingWidget
 
 _logger = logging.getLogger(__name__)
 
@@ -17,9 +20,15 @@ class MediaPipeSettingsWindow(FoxyWindow):
         self.__ui = Ui_MediaPipeSettings()
         self.__ui.setupUi(self)
 
+        self.__smoothing_widget = SmoothingWidget(has_rotations=True)
+        self.__ui.horizontalLayout.addWidget(QFrame(frameShape=QFrame.Shape.VLine, frameShadow=QFrame.Shadow.Sunken))
+        self.__ui.horizontalLayout.addWidget(self.__smoothing_widget)
+
         self.__ui.save_btn.clicked.connect(self.__save)
 
         self.__set_default_values()
+        self.fit_to_content()
+        self.__smoothing_widget.rows_changed.connect(self.fit_to_content)
 
         self.show()
 
@@ -34,6 +43,7 @@ class MediaPipeSettingsWindow(FoxyWindow):
         self.__ui.mtc_sp.setValue(self.__config_manager.config.media_pipe.min_tracking_confidence)
         self.__ui.mfdc_sp.setValue(self.__config_manager.config.media_pipe.min_face_detection_confidence)
         self.__ui.mfpc_sp.setValue(self.__config_manager.config.media_pipe.min_face_presence_confidence)
+        self.__smoothing_widget.set_smoothing(self.__config_manager.config.media_pipe.smoothing)
 
     def __save(self):
         try:
@@ -44,6 +54,7 @@ class MediaPipeSettingsWindow(FoxyWindow):
             self.__config_manager.config.media_pipe.min_tracking_confidence = self.__ui.mtc_sp.value()
             self.__config_manager.config.media_pipe.min_face_detection_confidence = self.__ui.mfdc_sp.value()
             self.__config_manager.config.media_pipe.min_face_presence_confidence = self.__ui.mfpc_sp.value()
+            self.__config_manager.config.media_pipe.smoothing = self.__smoothing_widget.get_smoothing()
 
             self.__config_manager.write()
         except Exception:

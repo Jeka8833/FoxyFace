@@ -107,6 +107,9 @@ class CalibrationWidget(QWidget):
 
             self.__ui.output_lb.setText(output_text)
 
+            if self.__response_widget is not None:
+                self.__response_widget.refresh_hint()
+
         if self.__mixer_selection_last_value != select_info:
             self.__mixer_selection_last_value = select_info
 
@@ -221,7 +224,7 @@ class CalibrationWidget(QWidget):
 
     def __toggle_response(self, is_open: bool):
         if is_open and self.__response_widget is None:
-            self.__response_widget = ResponseWidget(self.__blendshape, self.__config_manager)
+            self.__response_widget = ResponseWidget(self.__blendshape, self.__config_manager, self.__mixer)
             self.__response_widget.changed.connect(self.__update_response_button)
             self.__response_widget.copy_clicked.connect(self.copy_clicked)
             layout = self.__ui.verticalLayout

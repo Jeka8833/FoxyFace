@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from foxyface.config.schemas.core.SmoothingConfig import SmoothingConfig
+
 
 @dataclass(slots=True)
 class MediaPipeConfig:
@@ -13,3 +15,5 @@ class MediaPipeConfig:
     min_face_detection_confidence: float = 0.5
     min_face_presence_confidence: float = 0.5
     min_tracking_confidence: float = 0.5
+
+    smoothing: SmoothingConfig = field(default_factory=SmoothingConfig)

@@ -42,6 +42,15 @@ class FoxyWindow(QMainWindow):
     def open_help(self):
         QDesktopServices.openUrl(QUrl(HelpLinks.get_window_page(type(self).__name__)))
 
+    def fit_to_content(self):
+        if self.isMaximized() or self.isFullScreen():
+            return
+        for widget in (self.centralWidget(), self):
+            widget.layout().activate()
+        size = self.minimumSizeHint()
+        text_height = self.centralWidget().layout().totalMinimumHeightForWidth(size.width())
+        self.resize(size.width(), max(size.height(), text_height))
+
     def resizeEvent(self, event, /):
         super().resizeEvent(event)
         self.__place_help_button()

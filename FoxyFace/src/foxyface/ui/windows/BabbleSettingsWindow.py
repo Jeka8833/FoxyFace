@@ -1,7 +1,7 @@
 import logging
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QFrame
 
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.core.BabbleConfig import BabbleConfig
@@ -9,6 +9,7 @@ from foxyface.stream.babble.BabbleModelLoader import BabbleModelLoader
 from foxyface.ui import HelpLinks
 from foxyface.ui.FoxyWindow import FoxyWindow
 from foxyface.ui.qtcreator.ui_BabbleSettings import Ui_BabbleSettings
+from foxyface.ui.widgets.SmoothingWidget import SmoothingWidget
 from foxyface.util import OnnxUtil
 
 _logger = logging.getLogger(__name__)
@@ -26,6 +27,10 @@ class BabbleSettingsWindow(FoxyWindow):
 
         self.__ui = Ui_BabbleSettings()
         self.__ui.setupUi(self)
+
+        self.__smoothing_widget = SmoothingWidget()
+        self.__ui.horizontalLayout_2.addWidget(QFrame(frameShape=QFrame.Shape.VLine, frameShadow=QFrame.Shadow.Sunken))
+        self.__ui.horizontalLayout_2.addWidget(self.__smoothing_widget)
         self.__ui.model_status_lb.setOpenExternalLinks(True)
 
         self.__ui.save_btn.clicked.connect(self.__save)
@@ -34,6 +39,8 @@ class BabbleSettingsWindow(FoxyWindow):
         self.__ui.selected_path_le.textChanged.connect(self.__update_model_status)
 
         self.__set_default_values()
+        self.fit_to_content()
+        self.__smoothing_widget.rows_changed.connect(self.fit_to_content)
 
         self.__timer = QTimer(self, interval=1000, timerType=Qt.TimerType.VeryCoarseTimer)
         self.__timer.timeout.connect(self.__update_model_status)
@@ -54,6 +61,7 @@ class BabbleSettingsWindow(FoxyWindow):
         self.__ui.gpu_device_id_sb.setValue(self.__config_manager.config.babble.device_id)
         self.__ui.allow_spinning_cb.setChecked(self.__config_manager.config.babble.allow_spinning)
         self.__ui.thread_count_sp.setValue(self.__config_manager.config.babble.intra_op_num_threads)
+        self.__smoothing_widget.set_smoothing(self.__config_manager.config.babble.smoothing)
 
         self.__update_model_status()
         self.__update_provider()
@@ -86,6 +94,7 @@ class BabbleSettingsWindow(FoxyWindow):
             self.__config_manager.config.babble.allow_spinning = self.__ui.allow_spinning_cb.isChecked()
             self.__config_manager.config.babble.intra_op_num_threads = self.__ui.thread_count_sp.value()
             self.__config_manager.config.babble.provider = self.__get_provider()
+            self.__config_manager.config.babble.smoothing = self.__smoothing_widget.get_smoothing()
 
             self.__config_manager.write()
         except Exception:

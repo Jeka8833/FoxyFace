@@ -155,6 +155,10 @@ class MixerFilterStream(StreamReadOnly[BlendShapesFrame[GeneralBlendShapeEnum]])
 
         return disabled_nodes, collision_manual_nodes
 
+    @property
+    def current_routes(self) -> dict[GeneralBlendShapeEnum, MixerRoute]:
+        return self.__current_routes
+
     def get_selection_list(self, blendshape: GeneralBlendShapeEnum) -> MixerSelectionList:
         all_routes = self.__all_routes_cache.get(blendshape, [MixerRoute.DISABLED, MixerRoute.AUTO])
 

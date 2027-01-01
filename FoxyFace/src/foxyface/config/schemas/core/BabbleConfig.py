@@ -1,4 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from foxyface.config.schemas.core.SmoothingConfig import SmoothingConfig
 
 
 @dataclass(slots=True)
@@ -14,3 +16,5 @@ class BabbleConfig:
 
     max_head_rotation_x: float = 30
     max_head_rotation_y: float = 50
+
+    smoothing: SmoothingConfig = field(default_factory=SmoothingConfig)

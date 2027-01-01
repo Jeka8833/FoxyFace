@@ -4,7 +4,7 @@ from enum import StrEnum, unique
 
 @unique
 class FilterType(StrEnum):
-    COMMON = "Common"  # RouterConfig.smoothing
+    COMMON = "Common"  # SmoothingConfig of the neural network
     OFF = "Off"
     NOISE = "Noise Filter"
     ONE_EURO = "One Euro"

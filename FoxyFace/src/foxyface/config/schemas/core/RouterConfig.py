@@ -5,13 +5,6 @@ from foxyface.config.schemas.core.DisabledOutputConfig import DisabledOutputConf
 
 
 @unique
-class SmoothingLevel(StrEnum):
-    OFF = "Off"
-    LIGHT = "Light"
-    STRONG = "Strong"
-
-
-@unique
 class VrchatConflictChoice(StrEnum):
     BOTH = "Both"
     OTHER_PROGRAM = "Other program"
@@ -37,9 +30,6 @@ class RouterConfig:
     livelink_address: str = "127.0.0.1:11111"
     livelink_subject: str = "FoxyFace"
     babble_address: str = "127.0.0.1:8888"
-
-    # A blend shape can have its own filter instead of it, see ProcessingConfig.response
-    smoothing: SmoothingLevel = SmoothingLevel.LIGHT
 
     vrchat_conflicts: dict[str, VrchatConflictChoice] = field(default_factory=dict)
 

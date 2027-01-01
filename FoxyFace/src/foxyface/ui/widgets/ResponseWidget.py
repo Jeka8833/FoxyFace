@@ -6,11 +6,14 @@ from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.core.enums.GeneralBlendShapeEnumConfig import GeneralBlendShapeEnumConfig
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.postprocessing.calibration.ResponseOption import FilterType, ResponseOption
+from foxyface.stream.postprocessing.mixer.MixerFilterStream import MixerFilterStream
 from foxyface.stream.router import RouterFrameEncoder
+from foxyface.stream.router.RouterChain import get_smoothing
 from foxyface.ui.widgets.CurveEditor import CurveEditor
 from foxyface.ui.widgets.SignalPlot import SignalPlot
 
 _FIELD_WIDTH: int = 150
+_ONE_EURO_DECIMALS: int = 6
 
 _CUSTOM: str = "Custom"
 _CURVES: dict[str, list[list[float]]] = {  # For values from 0 to 1
@@ -23,17 +26,18 @@ _CURVES: dict[str, list[list[float]]] = {  # For values from 0 to 1
     "Inverted": [[0.0, 1.0], [1.0, 0.0]],
 }
 _FILTER_NAMES: dict[FilterType, str] = {
-    FilterType.COMMON: "Global Smoothing",
+    FilterType.COMMON: "Network Smoothing",
     FilterType.OFF: "Off",
     FilterType.NOISE: "Noise Filter",
     FilterType.ONE_EURO: "One Euro",
 }
 _FILTER_HINTS: dict[FilterType, str] = {
-    FilterType.COMMON: "Now: {smoothing}. Set it at the bottom",
+    FilterType.COMMON: "Now: {level}. Set it in {route} Settings",
     FilterType.OFF: "No delay, but all trembling stays",
     FilterType.NOISE: "Cuts trembling, keeps blinks fast",
     FilterType.ONE_EURO: "Smooths slow movements",
 }
+_NO_SOURCE_HINT: str = "No source now"
 
 
 def get_option(config_manager: ConfigManager, shape: GeneralBlendShapeEnum) -> ResponseOption:
@@ -64,11 +68,12 @@ class ResponseWidget(QWidget):
     changed = Signal()
     copy_clicked = Signal()
 
-    def __init__(self, shape: GeneralBlendShapeEnum, config_manager: ConfigManager):
+    def __init__(self, shape: GeneralBlendShapeEnum, config_manager: ConfigManager, mixer: MixerFilterStream):
         super().__init__()
 
         self.__shape = shape
         self.__config_manager = config_manager
+        self.__mixer = mixer
         self.__is_rotation = RouterFrameEncoder.is_rotation(shape)
         self.__curves = _get_curves(shape.value.min_value)
         self.__updating = False
@@ -93,9 +98,9 @@ class ResponseWidget(QWidget):
         self.__filter_cb.currentIndexChanged.connect(self.__save)
 
         self.__threshold_sp = self.__create_spin_box(0.001, 1.0, 0.005)
-        self.__min_cutoff_sp = self.__create_spin_box(0.001, 100.0, 0.1, " Hz")
-        self.__beta_sp = self.__create_spin_box(0.0, 100.0, 0.1)
-        self.__derivative_cutoff_sp = self.__create_spin_box(0.001, 100.0, 0.1, " Hz")
+        self.__min_cutoff_sp = self.__create_spin_box(0.001, 100.0, 0.1, " Hz", _ONE_EURO_DECIMALS)
+        self.__beta_sp = self.__create_spin_box(0.0, 100.0, 0.1, decimals=_ONE_EURO_DECIMALS)
+        self.__derivative_cutoff_sp = self.__create_spin_box(0.001, 100.0, 0.1, " Hz", _ONE_EURO_DECIMALS)
         self.__gain_sp = self.__create_spin_box(0.0, 10.0, 0.1)
 
         self.__hint_lb = QLabel()
@@ -166,8 +171,9 @@ class ResponseWidget(QWidget):
         self.__form.addRow(name, row)
         return row
 
-    def __create_spin_box(self, minimum: float, maximum: float, step: float, suffix: str = "") -> QDoubleSpinBox:
-        spin_box = QDoubleSpinBox(decimals=3, minimum=minimum, maximum=maximum, singleStep=step, suffix=suffix)
+    def __create_spin_box(self, minimum: float, maximum: float, step: float, suffix: str = "",
+                          decimals: int = 3) -> QDoubleSpinBox:
+        spin_box = QDoubleSpinBox(decimals=decimals, minimum=minimum, maximum=maximum, singleStep=step, suffix=suffix)
         spin_box.setKeyboardTracking(False)
         spin_box.wheelEvent = self.__wheel_event
         spin_box.valueChanged.connect(self.__save)
@@ -193,6 +199,16 @@ class ResponseWidget(QWidget):
             self.__updating = False
         self.__refresh_state()
 
+    def refresh_hint(self):
+        filter_type = FilterType(self.__filter_cb.currentData())
+        route = self.__mixer.current_routes.get(self.__shape)
+        smoothing = get_smoothing(self.__config_manager.config, route)
+        if filter_type is FilterType.COMMON and smoothing is None:
+            self.__hint_lb.setText(_NO_SOURCE_HINT)
+        else:
+            self.__hint_lb.setText(_FILTER_HINTS[filter_type].format(
+                level=smoothing.level if smoothing else "", route=route))
+
     def add_value(self, moment: float, input_value: float, output_value: float):
         self.__plot.add(moment, input_value, output_value)
         if not self.__is_rotation:
@@ -202,8 +218,7 @@ class ResponseWidget(QWidget):
 
     def __refresh_state(self):
         filter_type = FilterType(self.__filter_cb.currentData())
-        self.__hint_lb.setText(_FILTER_HINTS[filter_type].format(
-            smoothing=self.__config_manager.config.router.smoothing))
+        self.refresh_hint()
         self.__form.setRowVisible(self.__threshold_row, filter_type is FilterType.NOISE)
         for row in self.__one_euro_rows:
             self.__form.setRowVisible(row, filter_type is FilterType.ONE_EURO)

@@ -3,6 +3,7 @@ import blendshape_router as br
 from foxyface.config.schemas.Config import Config
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
 from foxyface.stream.postprocessing.frames.BlendShapesFrame import BlendShapesFrame
+from foxyface.stream.postprocessing.mixer.MixerRoute import MixerRoute
 from foxyface.stream.router import RouterFrameEncoder
 from foxyface.stream.router.RouterChain import RouterChain
 from foxyface.stream.router.RouterInput import RouterInput
@@ -59,8 +60,9 @@ class ResponsePreview:
         self.__values: list[float] = [0.0] * len(self.__places)
 
     def calculate(self, frames: list[BlendShapesFrame[GeneralBlendShapeEnum]],
-                  config: Config) -> dict[GeneralBlendShapeEnum, float]:
-        self.__chain.update(config)
+                  config: Config,
+                  routes: dict[GeneralBlendShapeEnum, MixerRoute]) -> dict[GeneralBlendShapeEnum, float]:
+        self.__chain.update(config, routes)
 
         for frame in frames:
             result = self.__input.submit(frame)

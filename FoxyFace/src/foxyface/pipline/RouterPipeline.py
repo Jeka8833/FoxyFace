@@ -157,6 +157,7 @@ class RouterPipeline:
         self.__config_manager = config_manager
         self.__avatar_config_manager = avatar_config_manager
         self.__stream = processing_pipeline.stream_output
+        self.__mixer = processing_pipeline.mixer
 
         self.__lock = Lock()
         self.__event_log: deque[tuple[int, str]] = deque(maxlen=500)
@@ -416,7 +417,7 @@ class RouterPipeline:
         ports = self.__ports = LocalPorts.get_listening_udp_ports()
 
         self.__update_absent_parameters()
-        self.__session.chain.update(self.__config_manager.config)
+        self.__session.chain.update(self.__config_manager.config, self.__mixer.current_routes)
 
         statuses = {
             RouterTarget.BABBLE: self.__update_known(

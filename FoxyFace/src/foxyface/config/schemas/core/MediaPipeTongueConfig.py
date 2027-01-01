@@ -1,4 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from foxyface.config.schemas.core.SmoothingConfig import SmoothingConfig
 
 
 @dataclass(slots=True)
@@ -13,3 +15,5 @@ class MediaPipeTongueConfig:
     padding_x: int = 64
     padding_top: int = 64
     padding_bottom: int = 64
+
+    smoothing: SmoothingConfig = field(default_factory=SmoothingConfig)

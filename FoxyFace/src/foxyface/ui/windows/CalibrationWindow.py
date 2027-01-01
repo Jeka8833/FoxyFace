@@ -5,12 +5,11 @@ from collections import deque
 from dataclasses import dataclass
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSizePolicy, QSpacerItem, QWidget
+from PySide6.QtWidgets import QSizePolicy, QSpacerItem
 
 from foxyface.config.ConfigManager import ConfigManager
 from foxyface.config.schemas.core.MediaPipeConfig import MediaPipeConfig
 from foxyface.config.schemas.core.ProcessingConfig import ProcessingConfig
-from foxyface.config.schemas.core.RouterConfig import RouterConfig, SmoothingLevel
 from foxyface.pipline.ProcessingPipeline import ProcessingPipeline
 from foxyface.stream.postprocessing.BlendShapeCache import BlendShapeCache
 from foxyface.stream.postprocessing.GeneralBlendShapeEnum import GeneralBlendShapeEnum
@@ -97,7 +96,6 @@ class CalibrationWindow(FoxyWindow):
         self.__last_label_update_time: int = time.perf_counter_ns()
         self.__samples: deque[_Sample] = deque(maxlen=256)
         self.__set_default_values()
-        self.__create_smoothing()
 
         self.__ui.reset_head_center_btn.clicked.connect(self.__reset_head_center)
         self.__ui.full_reset_btn.clicked.connect(self.__full_reset)
@@ -128,9 +126,7 @@ class CalibrationWindow(FoxyWindow):
 
     def __full_reset(self):
         self.__config_manager.config.processing = ProcessingConfig()
-        self.__config_manager.config.router.smoothing = RouterConfig().smoothing
         self.__save()
-        self.__update_smoothing()
         self.__reload_responses()
 
     def __save(self):
@@ -139,30 +135,6 @@ class CalibrationWindow(FoxyWindow):
     def __reload_responses(self):
         for widget in self.__calibration_widgets.values():
             widget.reload_response()
-
-    def __create_smoothing(self):
-        self.__smoothing_cb = QComboBox()
-        for level in SmoothingLevel:
-            self.__smoothing_cb.addItem(level.value, level)
-        self.__update_smoothing()
-        self.__smoothing_cb.currentIndexChanged.connect(self.__changed_smoothing)
-
-        smoothing = QWidget(toolTip="Less trembling of the whole face, but a little more delay.\n"
-                                    "Blendshapes with their own filter do not use it")
-        layout = QHBoxLayout(smoothing)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel("Global Smoothing:"))
-        layout.addWidget(self.__smoothing_cb)
-        self.__ui.footer_layout.insertWidget(2, smoothing)
-        self.__ui.footer_layout.insertStretch(3)
-
-    def __changed_smoothing(self):
-        self.__config_manager.config.router.smoothing = SmoothingLevel(self.__smoothing_cb.currentData())
-        self.__reload_responses()
-
-    def __update_smoothing(self):
-        smoothing = self.__config_manager.config.router.smoothing
-        self.__smoothing_cb.setCurrentIndex(self.__smoothing_cb.findData(smoothing))
 
     def __open_copy(self, shape: GeneralBlendShapeEnum):
         dialog = CopyResponseDialog(self, shape, {"Head Upper": _head_upper, "Head Bottom": _head_bottom,
@@ -214,7 +186,8 @@ class CalibrationWindow(FoxyWindow):
                     for frame in self.__processing_pipeline.ui_stream_output.flush(timeout=1.0):
                         self.__calibrated_cache.put(frame)
 
-                        outputs = self.__response_preview.calculate([frame], self.__config_manager.config)
+                        outputs = self.__response_preview.calculate(
+                            [frame], self.__config_manager.config, self.__processing_pipeline.mixer.current_routes)
                         self.__samples.append(_Sample(
                             frame.timestamp_ns / 1e9, input_blendshapes, frame.blend_shapes,
                             {shape: outputs[shape] for shape in self.__calibrated_cache.get() if shape in outputs}))
