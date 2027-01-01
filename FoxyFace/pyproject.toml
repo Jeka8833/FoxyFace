@@ -60,8 +60,7 @@ dependencies = [
 [project.optional-dependencies]
 default = [
     "onnxruntime-directml; platform_system == 'Windows'",
-    "onnxruntime; platform_system == 'Darwin'",
-    "onnxruntime; platform_system == 'Linux'",
+    "onnxruntime; platform_system != 'Windows'",
 ]
 nvidia = [
     "onnxruntime-gpu<1.27.0", # For CUDA 12.6
